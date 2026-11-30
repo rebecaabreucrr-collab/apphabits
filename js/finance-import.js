@@ -15,7 +15,7 @@ function loadScript(src) {
 
 /* ---------------- reconhecimento de texto (foto) ---------------- */
 let worker = null;
-async function ocr(image, progress) {
+export async function ocr(image, progress) {
   await loadScript(LIB + 'tesseract/tesseract.min.js');
   if (!worker) {
     progress?.('Preparando o leitor (só na primeira vez)…', 0.02);
@@ -28,7 +28,7 @@ async function ocr(image, progress) {
   return data.text || '';
 }
 /** reduz e deixa em tons de cinza: lê melhor e mais rápido */
-async function prepImage(file) {
+export async function prepImage(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Não consegui abrir a foto')); i.src = url; });

@@ -91,6 +91,12 @@ function migrate(s) {
     const tabs = s.settings.tabs || [];
     if (!tabs.some((t) => t.id === 'agenda') && tabs.length < 5) tabs.splice(0, 0, { id: 'agenda', label: 'Agenda' });
   }
+  // Dieta: entra como aba se houver espaço (uma vez)
+  if (!s.profile.dietaTab) {
+    s.profile.dietaTab = true;
+    const tabs = s.settings.tabs || [];
+    if (!tabs.some((t) => t.id === 'dieta') && tabs.length < 6) tabs.push({ id: 'dieta', label: 'Dieta' });
+  }
   // Looks: entra como aba (até 6 abas)
   if (!s.profile.looksTab) {
     s.profile.looksTab = true;

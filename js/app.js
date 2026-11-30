@@ -11,6 +11,7 @@ import { routes as sleep } from './view-sleep.js';
 import { routes as streaks } from './view-streaks.js';
 import { routes as agenda } from './view-agenda.js';
 import { routes as looks } from './view-looks.js';
+import { routes as diet } from './view-diet.js';
 import { flushPhotos } from './photos.js';
 import { startSync, onSync } from './sync.js';
 import { routes as study, studyElapsed, englishElapsed, tickPomodoros } from './view-study.js';
@@ -47,7 +48,7 @@ export async function logout() {
 if (redirect?.error) setTimeout(() => { ui.authMsg = { text: redirect.error }; render(); }, 0);
 if (redirect?.type === 'signup' || redirect?.type === 'magiclink') setTimeout(() => toast('E-mail confirmado! 💜'), 400);
 if (authEnabled() && isLoggedIn()) ensureFresh().catch(() => { if (!isLoggedIn()) render(); });
-const routes = { ...today, ...care, ...reading, ...challenge, ...more, ...cycle, ...meds, ...study, ...report, ...finance, ...goals, ...sleep, ...streaks, ...agenda, ...looks };
+const routes = { ...today, ...care, ...reading, ...challenge, ...more, ...cycle, ...meds, ...study, ...report, ...finance, ...goals, ...sleep, ...streaks, ...agenda, ...looks, ...diet };
 
 function tabIds() { return ['hoje', ...state.settings.tabs.map((t) => t.id), 'mais']; }
 function renderTabs() {
