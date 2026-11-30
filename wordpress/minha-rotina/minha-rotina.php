@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Minha Rotina
  * Description:       App de rotina, hábitos e autocuidado dentro do WordPress. Abra em /minha-rotina/ (somente usuárias logadas).
- * Version: 1.12.3
+ * Version: 1.12.4
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Rebeca
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'MR_VERSION', '1.12.3' );
+define( 'MR_VERSION', '1.12.4' );
 define( 'MR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MR_URL', plugin_dir_url( __FILE__ ) );
 require_once MR_DIR . 'includes/google-agenda.php';
@@ -85,6 +85,22 @@ function mr_can_access() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Login que não cai: no celular o app fica aberto por semanas         */
+/* ------------------------------------------------------------------ */
+// com "Lembrar-me", quem usa o app fica logada 6 meses (o padrão do WordPress é 14 dias; sem marcar, 2 dias)
+add_filter( 'auth_cookie_expiration', function ( $len, $uid, $remember ) {
+	$ok = get_option( MR_OPT_ACCESS, 'admin' ) === 'logado' || user_can( $uid, 'manage_options' );
+	return $remember && $ok ? max( $len, 180 * DAY_IN_SECONDS ) : $len;
+}, 10, 3 );
+// quando o login vem do app, "Lembrar-me" já vem marcado
+add_action( 'login_footer', function () {
+	$to = isset( $_REQUEST['redirect_to'] ) ? (string) wp_unslash( $_REQUEST['redirect_to'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( false !== strpos( $to, 'minha-rotina' ) || false !== strpos( $to, 'minha_rotina' ) ) {
+		echo '<script>var r=document.getElementById("rememberme");if(r)r.checked=true;</script>';
+	}
+} );
+
+/* ------------------------------------------------------------------ */
 /* Página do app                                                       */
 /* ------------------------------------------------------------------ */
 add_action( 'template_redirect', function () {
@@ -117,7 +133,7 @@ function mr_render_manifest() {
 		'short_name'       => 'Rotina',
 		'lang'             => 'pt-BR',
 		'start_url'        => mr_app_url() . '#/hoje',
-		'scope'            => mr_app_path(),
+		'scope'            => '/', // login do WordPress também abre dentro do app (no iPhone, fora do escopo o login não volta)
 		'display'          => 'standalone',
 		'orientation'      => 'portrait',
 		'background_color' => '#fff7f8',

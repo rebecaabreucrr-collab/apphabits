@@ -15,6 +15,16 @@ export const onSync = (f) => listeners.push(f);
 export const syncEnabled = () => !!W()?.rest;
 export const syncInfo = () => ({ ...info, enabled: syncEnabled() });
 
+/** a chave de segurança do WordPress (nonce) vale ~1 dia: com o app aberto há mais tempo, recarrega a página uma vez */
+function staleReload() {
+  try {
+    const last = Number(sessionStorage.getItem('mr.reload')) || 0;
+    if (Date.now() - last < 10 * 60000) return false; // já tentou há pouco: deixa mostrar o aviso
+    sessionStorage.setItem('mr.reload', String(Date.now()));
+  } catch { return false; }
+  location.reload();
+  return true;
+}
 async function api(method, body) {
   const res = await fetch(W().rest + 'dados', {
     method, credentials: 'same-origin', cache: 'no-store',
@@ -23,6 +33,7 @@ async function api(method, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 409) return { conflict: true, ...data };
+  if ((res.status === 401 || res.status === 403) && staleReload()) return new Promise(() => {}); // recarrega para pegar a chave nova
   if (!res.ok) throw new Error(data.message || (res.status === 401 || res.status === 403 ? 'Sessão do WordPress expirou — abra o app de novo.' : `Erro ${res.status}`));
   return data;
 }
