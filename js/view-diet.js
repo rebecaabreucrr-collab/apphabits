@@ -5,6 +5,7 @@ import { esc, dateKey, addDays, fmtLong, uid } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, opt, confirmSheet, closeSheet, bar } from './ui.js';
 import { FOODS } from './foods.js';
 
+const W = () => window.MR_WP || null;
 const D = () => (state.diet ||= { profile: null, log: {}, custom: [], weights: {} });
 const MEAL_NAMES = { cafe: 'Café da manhã', almoco: 'Almoço', lanche: 'Lanche', jantar: 'Jantar' };
 const ACT = { 1.2: 'Sedentária (quase não se exercita)', 1.375: 'Leve (1–3 treinos por semana)', 1.55: 'Moderada (3–5 treinos por semana)', 1.725: 'Intensa (6–7 treinos por semana)' };
@@ -223,12 +224,26 @@ A.dtRename = (el) => {
   });
 };
 A.dtScanMenu = () => sheet('O que você quer escanear?', `
-  <label class="btn primary block dt-scan-opt">🍽️ Prato de comida<small>a foto do prato: o app reconhece os alimentos e calcula</small><input type="file" accept="image/*" capture="environment" hidden data-change="dtPlate"></label>
-  <label class="btn ghost block dt-scan-opt">🏷️ Tabela nutricional<small>da embalagem: depois você diz quanto usou e o app calcula</small><input type="file" accept="image/*" capture="environment" hidden data-change="dtScan"></label>`);
+  <label class="btn primary block dt-scan-opt">🍽️ Prato de comida<small>a foto do prato: o app reconhece os alimentos e calcula</small><input type="file" accept="image/*" hidden data-change="dtPlate"></label>
+  <label class="btn ghost block dt-scan-opt">🏷️ Tabela nutricional<small>da embalagem: depois você diz quanto usou e o app calcula</small><input type="file" accept="image/*" hidden data-change="dtScan"></label>`);
 C.dtScan = async (el) => {
   const file = el.files?.[0]; el.value = ''; if (!file) return; closeSheet();
   ui.dtBusy = 'Lendo a tabela nutricional…'; rerender();
   try {
+    // com a chave do Google no WordPress, quem lê é o Gemini (acerta bem mais que o leitor do celular)
+    if (W()?.rest) {
+      const { resizePhoto } = await import('./photos.js');
+      const res = await fetch(W().rest + 'comida', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': W().nonce, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: await resizePhoto(file, 1600), mode: 'tabela' }) }).catch(() => null);
+      const data = res ? await res.json().catch(() => ({})) : {};
+      if (res?.ok) {
+        ui.dtBusy = ''; rerender(); ui.dtMeal = mealNow();
+        const x = data.items?.[0];
+        if (!x) { toast(data.note || 'Não achei a tabela nutricional nessa foto. Tente mais perto, ou digite.'); return foodSheet(); }
+        return foodSheet({ name: x.name === 'Produto' ? '' : x.name, portion: x.g || 100, kcal: x.kcal, carb: x.c, prot: x.p, fat: x.f });
+      }
+      if (res && res.status !== 400) { ui.dtBusy = ''; rerender(); return toast(data.message || `Erro ${res.status}`); } // 400 = sem chave: usa o leitor do celular
+    }
     const { ocr, prepImage } = await import('./finance-import.js');
     const text = await ocr(await prepImage(file), (m) => { ui.dtBusy = m; });
     const v = parseLabel(text);
@@ -239,7 +254,6 @@ C.dtScan = async (el) => {
 };
 
 /* ---------- scanner de prato (Google Gemini, pelo WordPress) ---------- */
-const W = () => window.MR_WP || null;
 C.dtPlate = async (el) => {
   const file = el.files?.[0]; el.value = ''; if (!file) return; closeSheet();
   if (!W()?.rest) return sheet('Scanner de prato', '<p>O scanner de prato funciona quando o app é aberto pelo endereço do WordPress (seusite.com.br/minha-rotina/), porque é lá que fica a ligação com o Google.</p>');

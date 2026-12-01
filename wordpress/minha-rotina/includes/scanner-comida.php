@@ -35,7 +35,12 @@ function mr_food_scan( WP_REST_Request $req ) {
 	}
 	set_transient( $day, $n + 1, DAY_IN_SECONDS );
 
-	$prompt = 'Você é nutricionista. Identifique cada alimento e bebida visível nesta foto de refeição (comida brasileira é comum). '
+	$prompt = 'tabela' === ( $req->get_json_params()['mode'] ?? '' )
+		// foto da tabela nutricional da embalagem: um item, com os valores da PORÇÃO como estão impressos
+		? 'Leia a tabela de informação nutricional desta foto de embalagem. Devolva UM item: em "nome" o nome do produto se aparecer (senão "Produto"), '
+			. 'em "gramas" o tamanho da porção em g ou ml, e em kcal, carboidratos, proteinas e gorduras (gorduras totais) os valores DESSA porção, exatamente como impressos. '
+			. 'Se a tabela só tiver a coluna de 100 g, use gramas = 100 e os valores de 100 g. Se não houver tabela nutricional legível, devolva a lista vazia e explique em "aviso".'
+		: 'Você é nutricionista. Identifique cada alimento e bebida visível nesta foto de refeição (comida brasileira é comum). '
 		. 'Para cada um, estime a quantidade em gramas (ou ml) pelo tamanho no prato e as calorias, carboidratos, proteínas e gorduras DESSA quantidade, '
 		. 'usando valores típicos da tabela TACO. Nomes em português do Brasil, curtos. Se a foto não mostrar comida, devolva a lista vazia e explique em "aviso".';
 	$schema = array(
