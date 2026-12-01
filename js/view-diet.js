@@ -95,18 +95,29 @@ function ring(eaten, goal) {
   return `<div class="dt-ring"><svg viewBox="0 0 160 160"><circle cx="80" cy="80" r="${R}" class="dt-bg"/><circle cx="80" cy="80" r="${R}" class="dt-fg ${left < 0 ? 'over' : ''}" stroke-dasharray="${L}" stroke-dashoffset="${L * (1 - pct)}" transform="rotate(-90 80 80)"/></svg>
     <div><b>${Math.abs(r0(left))}</b><small>${left < 0 ? 'kcal acima' : 'kcal restantes'}</small></div></div>`;
 }
-function suggestions(k, t, tot) {
-  const left = t.kcal - tot.kcal; if (left < 120) return '';
-  const meal = k === dateKey() ? mealNow() : 'almoco';
+/* ---------- cardápio do dia: uma refeição de cada tipo, girando por dia, no tamanho da sua meta ---------- */
+const SHARE = { cafe: 0.25, almoco: 0.35, lanche: 0.15, jantar: 0.25 }; // parte da meta em cada refeição
+const dayNum = (k) => Math.round(new Date(k + 'T12:00').getTime() / 86400000);
+function menuMeal(k, meal, kcalGoal) {
+  const list = MEALS.filter((x) => x.meal === meal);
+  const idea = list[(dayNum(k) + (D().swap?.[k]?.[meal] || 0)) % list.length];
   const foods = Object.fromEntries(allFoods().map((f) => [f.name, f]));
-  const ideas = MEALS.filter((x) => x.meal === meal).map((x) => {
-    const items = x.items.map(([n, q]) => ({ f: foods[n], g: foods[n].pg * q }));
-    return { ...x, kcal: r0(items.reduce((a, i) => a + i.f.kcal * i.g / 100, 0)), prot: r0(items.reduce((a, i) => a + i.f.p * i.g / 100, 0)) };
-  }).filter((x) => x.kcal <= left + 50).sort((a, b) => b.prot - a.prot).slice(0, 3);
-  if (!ideas.length) return '';
-  return `<section class="card"><div class="card-head"><h2>💡 Sugestões para o ${MEAL_NAMES[meal].toLowerCase()}</h2><small>cabem nas ${r0(left)} kcal</small></div>
-    <ul class="dt-sug">${ideas.map((x) => `<li><div class="grow"><b>${esc(x.name)}</b><small>${x.kcal} kcal · ${x.prot} g de proteína</small></div>
-      <button class="btn small" data-act="dtIdea" data-n="${esc(x.name)}" data-m="${meal}">+ Adicionar</button></li>`).join('')}</ul></section>`;
+  const base = idea.items.reduce((a, [n, q]) => a + foods[n].kcal * foods[n].pg * q / 100, 0);
+  const fac = Math.min(1.8, Math.max(0.6, (kcalGoal * SHARE[meal]) / base)); // porção maior ou menor conforme a meta
+  const items = idea.items.map(([n, q]) => { const f = foods[n]; const g = Math.max(5, Math.round((f.pg * q * fac) / 5) * 5); return { f, g, kcal: r0(f.kcal * g / 100) }; });
+  return { name: idea.name, items, kcal: items.reduce((a, x) => a + x.kcal, 0) };
+}
+function menuCard(k, t) {
+  const meals = Object.keys(MEAL_NAMES).map((m) => ({ m, ...menuMeal(k, m, t.kcal) }));
+  const log = dayLog(k);
+  return `<section class="card dt-menu"><div class="card-head"><h2>📋 Cardápio do dia</h2><small>${meals.reduce((a, x) => a + x.kcal, 0)} kcal · meta ${t.kcal}</small></div>
+    <p class="small muted">Feito para a sua meta, com refeições diferentes a cada dia. Troque o que não quiser.</p>
+    ${meals.map((x) => `<div class="dt-mm"><div class="row between"><b>${MEAL_NAMES[x.m]}</b><small>${x.kcal} kcal</small></div>
+      <p class="dt-mn">${esc(x.name)}</p>
+      <ul>${x.items.map((i) => `<li>${esc(i.f.name)} <span>· ${i.g} g · ${i.kcal} kcal</span></li>`).join('')}</ul>
+      <div class="row gap"><button class="btn small ghost" data-act="dtSwap" data-m="${x.m}">🔄 Trocar</button>
+        ${log.some((e) => e.meal === x.m) ? '<small class="muted">✓ refeição já lançada</small>' : `<button class="btn small" data-act="dtMenuAdd" data-m="${x.m}">✓ Comi isso</button>`}</div></div>`).join('')}
+  </section>`;
 }
 function renderDiet() {
   const p = D().profile;
@@ -130,7 +141,7 @@ function renderDiet() {
       ${xs.length ? `<ul class="dt-list">${xs.map((x) => `<li><div class="grow"><b>${esc(x.name)}</b><small>${x.g} g · C ${r0(x.c)} · P ${r0(x.p)} · G ${r0(x.f)}</small></div><b class="dt-k">${x.kcal}</b>
         <button class="icon-btn sm" data-act="dtDel" data-id="${x.id}" aria-label="Tirar">✕</button></li>`).join('')}</ul>` : ''}
       <button class="link" data-act="dtAdd" data-m="${m}">+ Adicionar alimento</button></section>`; }).join('')}
-  ${suggestions(k, t, tot)}
+  ${menuCard(k, t)}
   <section class="card small muted dt-info">Seu gasto diário estimado: <b>${t.tdee} kcal</b> (metabolismo basal ${t.bmr} kcal).
     ${p.goal === 'perder' ? `Comendo ${t.kcal} kcal por dia você perde cerca de ${String(p.pace).replace('.', ',')} kg por semana${weeks ? ` — dá para chegar em ${String(p.goalWeight).replace('.', ',')} kg em umas ${weeks} semanas` : ''}.` : p.goal === 'ganhar' ? 'A meta tem um pouco a mais para ganhar massa com treino.' : 'A meta mantém o seu peso.'}
     Valores dos alimentos são aproximados. Em caso de dieta especial, gestação ou doença, siga a orientação de nutricionista.</section>`;
@@ -151,10 +162,11 @@ A.dtEdit = () => { ui.dtEdit = true; rerender(); };
 A.dtEditCancel = () => { ui.dtEdit = false; rerender(); };
 A.dtDay = (el) => { const k = addDays(ui.dtDay || dateKey(), Number(el.dataset.n)); if (k > dateKey()) return; ui.dtDay = k; rerender(); };
 A.dtDel = (el) => { const k = ui.dtDay || dateKey(); D().log[k] = dayLog(k).filter((x) => x.id !== el.dataset.id); save(); rerender(); };
-A.dtIdea = (el) => {
-  const idea = MEALS.find((x) => x.name === el.dataset.n); const foods = Object.fromEntries(allFoods().map((f) => [f.name, f]));
-  for (const [n, q] of idea.items) addEntry(ui.dtDay || dateKey(), el.dataset.m, foods[n], foods[n].pg * q);
-  toast('Refeição adicionada ✓'); rerender();
+A.dtSwap = (el) => { const k = ui.dtDay || dateKey(); const sw = ((D().swap ||= {})[k] ||= {}); sw[el.dataset.m] = (sw[el.dataset.m] || 0) + 1; save(); rerender(); };
+A.dtMenuAdd = (el) => {
+  const k = ui.dtDay || dateKey(); const x = menuMeal(k, el.dataset.m, dietTarget(D().profile).kcal);
+  for (const i of x.items) addEntry(k, el.dataset.m, i.f, i.g);
+  toast(`${MEAL_NAMES[el.dataset.m]} lançado ✓`); rerender();
 };
 /** quanto comeu de um alimento (porções ou gramas) */
 function amountSheet(f, meal) {
