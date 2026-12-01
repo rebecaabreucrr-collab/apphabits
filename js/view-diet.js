@@ -113,7 +113,7 @@ function renderDiet() {
   ${ui.dtBusy ? `<p class="small muted mt">${esc(ui.dtBusy)}</p>` : ''}
   ${Object.entries(MEAL_NAMES).map(([m, name]) => { const xs = log.filter((x) => x.meal === m); const s = sum(xs);
     return `<section class="card dt-meal"><div class="card-head"><h2>${name}</h2><small>${r0(s.kcal)} kcal</small></div>
-      ${xs.length ? `<ul class="dt-list">${xs.map((x) => `<li><div class="grow"><b>${esc(x.name)}</b><small>${x.g} g · C ${r0(x.c)} · P ${r0(x.p)} · G ${r0(x.f)}</small></div><b class="dt-k">${x.kcal}</b>
+      ${xs.length ? `<ul class="dt-list">${xs.map((x) => `<li><div class="grow" data-act="dtRename" data-id="${x.id}" role="button" tabindex="0"><b>${esc(x.name)}</b><small>${x.g} g · C ${r0(x.c)} · P ${r0(x.p)} · G ${r0(x.f)}</small></div><b class="dt-k">${x.kcal}</b>
         <button class="icon-btn sm" data-act="dtDel" data-id="${x.id}" aria-label="Tirar">✕</button></li>`).join('')}</ul>` : ''}
       <button class="link" data-act="dtAdd" data-m="${m}">+ Adicionar alimento</button></section>`; }).join('')}
   <section class="card small muted dt-info">Seu gasto diário estimado: <b>${t.tdee} kcal</b> (metabolismo basal ${t.bmr} kcal).
@@ -157,6 +157,7 @@ function amountSheet(f, meal) {
   const units = unitsFor(f); const gOf = (k) => units.find((x) => x[0] === k)?.[2] || 1;
   sheet(f.name, `<form class="form">
     <p class="small muted">${f.kcal} kcal em 100 g · C ${f.c} g · P ${f.p} g · G ${f.f} g</p>
+    <label class="field"><span>Nome</span><input name="name" value="${esc(f.name)}" required></label>
     <label class="field"><span>Refeição</span><select name="meal">${Object.entries(MEAL_NAMES).map(([k, l]) => opt(k, l, meal)).join('')}</select></label>
     <div class="row gap"><label class="field dt-qf"><span>Quanto</span><input name="q" inputmode="decimal" value="${defQty(units[0][0], f)}"></label>
       <label class="field grow"><span>Medida</span><select name="u">${units.map(([k, l]) => opt(k, l, units[0][0])).join('')}</select></label></div>
@@ -171,7 +172,8 @@ function amountSheet(f, meal) {
     onSubmit: (fd) => {
       const g = (Number(String(fd.get('q')).replace(',', '.')) || 0) * gOf(fd.get('u'));
       if (!(g > 0)) { toast('Informe a quantidade'); return false; }
-      addEntry(ui.dtDay || dateKey(), fd.get('meal'), f, g); toast(`${f.name} adicionado ✓`);
+      const name = String(fd.get('name') || '').trim() || f.name;
+      addEntry(ui.dtDay || dateKey(), fd.get('meal'), { ...f, name }, g); toast(`${name} adicionado ✓`);
       return undefined;
     },
   });
@@ -213,6 +215,13 @@ function foodSheet(v = {}) {
   });
 }
 A.dtNew = () => foodSheet();
+A.dtRename = (el) => {
+  const k = ui.dtDay || dateKey(); const x = dayLog(k).find((y) => y.id === el.dataset.id); if (!x) return;
+  sheet('Editar nome', `<form class="form"><label class="field"><span>Nome do alimento</span><input name="name" value="${esc(x.name)}" required></label>
+    <p class="small muted">${x.g} g · ${x.kcal} kcal</p><button class="btn primary block">Salvar</button></form>`, {
+    onSubmit: (fd) => { const n = String(fd.get('name') || '').trim(); if (!n) return false; x.name = n; save(); toast('Nome atualizado ✓'); return undefined; },
+  });
+};
 A.dtScanMenu = () => sheet('O que você quer escanear?', `
   <label class="btn primary block dt-scan-opt">🍽️ Prato de comida<small>a foto do prato: o app reconhece os alimentos e calcula</small><input type="file" accept="image/*" capture="environment" hidden data-change="dtPlate"></label>
   <label class="btn ghost block dt-scan-opt">🏷️ Tabela nutricional<small>da embalagem: depois você diz quanto usou e o app calcula</small><input type="file" accept="image/*" capture="environment" hidden data-change="dtScan"></label>`);
