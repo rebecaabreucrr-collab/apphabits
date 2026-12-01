@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Minha Rotina
  * Description:       App de rotina, hábitos e autocuidado dentro do WordPress. Abra em /minha-rotina/ (somente usuárias logadas).
- * Version: 1.13.0
+ * Version: 1.14.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Rebeca
@@ -12,10 +12,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'MR_VERSION', '1.13.0' );
+define( 'MR_VERSION', '1.14.0' );
 define( 'MR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MR_URL', plugin_dir_url( __FILE__ ) );
 require_once MR_DIR . 'includes/google-agenda.php';
+require_once MR_DIR . 'includes/scanner-comida.php';
 define( 'MR_OPT_DATA', 'minha_rotina_backup' );
 define( 'MR_OPT_STAMP', 'minha_rotina_backup_stamp' );
 define( 'MR_OPT_ACCESS', 'minha_rotina_acesso' ); // 'admin' (padrão) ou 'logado'
@@ -425,6 +426,8 @@ function mr_admin_page() {
 		<p class="description">Use o app sempre pelo endereço acima (no PC e no celular). No iPhone: abra o endereço no Safari, entre com seu usuário do WordPress e toque em Compartilhar → Adicionar à Tela de Início. O que você fizer num aparelho aparece no outro.</p>
 
 		<?php mr_google_admin_section(); ?>
+
+		<?php mr_food_admin_section(); ?>
 
 		<h2>Quem pode abrir</h2>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
