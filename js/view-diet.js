@@ -3,7 +3,7 @@
 import { state, save } from './store.js';
 import { esc, dateKey, addDays, fmtLong, uid } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, opt, confirmSheet, closeSheet, bar } from './ui.js';
-import { FOODS, MEALS } from './foods.js';
+import { FOODS } from './foods.js';
 
 const D = () => (state.diet ||= { profile: null, log: {}, custom: [], weights: {} });
 const MEAL_NAMES = { cafe: 'Café da manhã', almoco: 'Almoço', lanche: 'Lanche', jantar: 'Jantar' };
@@ -66,7 +66,7 @@ function addEntry(k, meal, food, grams) {
 }
 /** todos os alimentos, por 100 g: os da lista + os que você escaneou/criou */
 function allFoods() {
-  const base = FOODS.map(([name, kcal, p, c, f, pg, pl]) => ({ name, kcal, p, c, f, pg, pl }));
+  const base = FOODS.map(([name, kcal, p, c, f, pg, pl, u]) => ({ name, kcal, p, c, f, pg, pl, ...u }));
   return [...D().custom, ...base];
 }
 const nrm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -95,30 +95,6 @@ function ring(eaten, goal) {
   return `<div class="dt-ring"><svg viewBox="0 0 160 160"><circle cx="80" cy="80" r="${R}" class="dt-bg"/><circle cx="80" cy="80" r="${R}" class="dt-fg ${left < 0 ? 'over' : ''}" stroke-dasharray="${L}" stroke-dashoffset="${L * (1 - pct)}" transform="rotate(-90 80 80)"/></svg>
     <div><b>${Math.abs(r0(left))}</b><small>${left < 0 ? 'kcal acima' : 'kcal restantes'}</small></div></div>`;
 }
-/* ---------- cardápio do dia: uma refeição de cada tipo, girando por dia, no tamanho da sua meta ---------- */
-const SHARE = { cafe: 0.25, almoco: 0.35, lanche: 0.15, jantar: 0.25 }; // parte da meta em cada refeição
-const dayNum = (k) => Math.round(new Date(k + 'T12:00').getTime() / 86400000);
-function menuMeal(k, meal, kcalGoal) {
-  const list = MEALS.filter((x) => x.meal === meal);
-  const idea = list[(dayNum(k) + (D().swap?.[k]?.[meal] || 0)) % list.length];
-  const foods = Object.fromEntries(allFoods().map((f) => [f.name, f]));
-  const base = idea.items.reduce((a, [n, q]) => a + foods[n].kcal * foods[n].pg * q / 100, 0);
-  const fac = Math.min(1.8, Math.max(0.6, (kcalGoal * SHARE[meal]) / base)); // porção maior ou menor conforme a meta
-  const items = idea.items.map(([n, q]) => { const f = foods[n]; const g = Math.max(5, Math.round((f.pg * q * fac) / 5) * 5); return { f, g, kcal: r0(f.kcal * g / 100) }; });
-  return { name: idea.name, items, kcal: items.reduce((a, x) => a + x.kcal, 0) };
-}
-function menuCard(k, t) {
-  const meals = Object.keys(MEAL_NAMES).map((m) => ({ m, ...menuMeal(k, m, t.kcal) }));
-  const log = dayLog(k);
-  return `<section class="card dt-menu"><div class="card-head"><h2>📋 Cardápio do dia</h2><small>${meals.reduce((a, x) => a + x.kcal, 0)} kcal · meta ${t.kcal}</small></div>
-    <p class="small muted">Feito para a sua meta, com refeições diferentes a cada dia. Troque o que não quiser.</p>
-    ${meals.map((x) => `<div class="dt-mm"><div class="row between"><b>${MEAL_NAMES[x.m]}</b><small>${x.kcal} kcal</small></div>
-      <p class="dt-mn">${esc(x.name)}</p>
-      <ul>${x.items.map((i) => `<li>${esc(i.f.name)} <span>· ${i.g} g · ${i.kcal} kcal</span></li>`).join('')}</ul>
-      <div class="row gap"><button class="btn small ghost" data-act="dtSwap" data-m="${x.m}">🔄 Trocar</button>
-        ${log.some((e) => e.meal === x.m) ? '<small class="muted">✓ refeição já lançada</small>' : `<button class="btn small" data-act="dtMenuAdd" data-m="${x.m}">✓ Comi isso</button>`}</div></div>`).join('')}
-  </section>`;
-}
 function renderDiet() {
   const p = D().profile;
   if (!p || ui.dtEdit) return `<header class="page-head top"><h1>Dieta</h1>${p ? '<div class="ph-right"><button class="link" data-act="dtEditCancel">Voltar</button></div>' : ''}</header>${setupForm(p)}`;
@@ -132,16 +108,14 @@ function renderDiet() {
     <div class="dt-side"><div><small>Meta</small><b>${t.kcal}</b></div><div><small>Comido</small><b>${r0(tot.kcal)}</b></div></div>
     <div class="dt-macs">${macro('Carboidratos', tot.c, t.carb, '')}${macro('Proteínas', tot.p, t.prot, '')}${macro('Gorduras', tot.f, t.fat, '')}</div>
   </section>
-  <label class="btn primary block dt-plate">📷 Fotografar o prato<input type="file" accept="image/*" capture="environment" hidden data-change="dtPlate"></label>
-  <div class="row gap mt"><label class="btn ghost grow">Tabela nutricional<input type="file" accept="image/*" capture="environment" hidden data-change="dtScan"></label>
-    <button class="btn ghost grow" data-act="dtAdd" data-m="${k === dateKey() ? mealNow() : 'almoco'}">🔍 Buscar</button></div>
+  <div class="row gap"><button class="btn primary grow dt-plate" data-act="dtScanMenu">📷 Escanear</button>
+    <button class="btn ghost grow" data-act="dtAdd" data-m="${k === dateKey() ? mealNow() : 'almoco'}">🔍 Buscar alimento</button></div>
   ${ui.dtBusy ? `<p class="small muted mt">${esc(ui.dtBusy)}</p>` : ''}
   ${Object.entries(MEAL_NAMES).map(([m, name]) => { const xs = log.filter((x) => x.meal === m); const s = sum(xs);
     return `<section class="card dt-meal"><div class="card-head"><h2>${name}</h2><small>${r0(s.kcal)} kcal</small></div>
       ${xs.length ? `<ul class="dt-list">${xs.map((x) => `<li><div class="grow"><b>${esc(x.name)}</b><small>${x.g} g · C ${r0(x.c)} · P ${r0(x.p)} · G ${r0(x.f)}</small></div><b class="dt-k">${x.kcal}</b>
         <button class="icon-btn sm" data-act="dtDel" data-id="${x.id}" aria-label="Tirar">✕</button></li>`).join('')}</ul>` : ''}
       <button class="link" data-act="dtAdd" data-m="${m}">+ Adicionar alimento</button></section>`; }).join('')}
-  ${menuCard(k, t)}
   <section class="card small muted dt-info">Seu gasto diário estimado: <b>${t.tdee} kcal</b> (metabolismo basal ${t.bmr} kcal).
     ${p.goal === 'perder' ? `Comendo ${t.kcal} kcal por dia você perde cerca de ${String(p.pace).replace('.', ',')} kg por semana${weeks ? ` — dá para chegar em ${String(p.goalWeight).replace('.', ',')} kg em umas ${weeks} semanas` : ''}.` : p.goal === 'ganhar' ? 'A meta tem um pouco a mais para ganhar massa com treino.' : 'A meta mantém o seu peso.'}
     Valores dos alimentos são aproximados. Em caso de dieta especial, gestação ou doença, siga a orientação de nutricionista.</section>`;
@@ -162,29 +136,40 @@ A.dtEdit = () => { ui.dtEdit = true; rerender(); };
 A.dtEditCancel = () => { ui.dtEdit = false; rerender(); };
 A.dtDay = (el) => { const k = addDays(ui.dtDay || dateKey(), Number(el.dataset.n)); if (k > dateKey()) return; ui.dtDay = k; rerender(); };
 A.dtDel = (el) => { const k = ui.dtDay || dateKey(); D().log[k] = dayLog(k).filter((x) => x.id !== el.dataset.id); save(); rerender(); };
-A.dtSwap = (el) => { const k = ui.dtDay || dateKey(); const sw = ((D().swap ||= {})[k] ||= {}); sw[el.dataset.m] = (sw[el.dataset.m] || 0) + 1; save(); rerender(); };
-A.dtMenuAdd = (el) => {
-  const k = ui.dtDay || dateKey(); const x = menuMeal(k, el.dataset.m, dietTarget(D().profile).kcal);
-  for (const i of x.items) addEntry(k, el.dataset.m, i.f, i.g);
-  toast(`${MEAL_NAMES[el.dataset.m]} lançado ✓`); rerender();
-};
-/** quanto comeu de um alimento (porções ou gramas) */
+/** medidas de um alimento: [chave, nome, gramas por 1]; colheres e xícara usam o peso próprio do alimento ou um padrão */
+export function unitsFor(f) {
+  const liquid = /ml|copo|lata|x[ií]cara/i.test(f.pl || '');
+  const u = [];
+  const pl = f.pl || ''; const same = (re) => re.test(pl); // a porção já é essa medida: não repete
+  if (f.pg) u.push(['p', pl ? (pl.includes('(') ? pl : `${pl} (${f.pg} g)`) : `porção (${f.pg} g)`, f.pg]);
+  if ((f.un || same(/^1 unidade/i)) && !same(/^1 unidade/i)) u.push(['un', `unidade (${f.un} g)`, f.un]);
+  u.push(['g', 'gramas', 1], ['kg', 'quilos', 1000]);
+  if (liquid) u.push(['ml', 'ml', 1], ['L', 'litros', 1000]);
+  const cs = f.cs || 15; const cc = f.cc || Math.round(cs / 3); const xi = f.xi || (liquid ? 240 : 160);
+  if (!same(/^1 colher de sopa/i)) u.push(['cs', `colher de sopa (${cs} g)`, cs]);
+  if (!same(/^1 colher de ch/i)) u.push(['cc', `colher de chá (${cc} g)`, cc]);
+  if (!same(/^1 x[ií]cara/i)) u.push(['xi', `xícara (${xi} ${liquid ? 'ml' : 'g'})`, xi]);
+  return u;
+}
+const defQty = (k, f) => (k === 'g' || k === 'ml' ? f.pg || 100 : k === 'kg' ? 0.1 : k === 'L' ? 0.2 : 1);
+/** quanto comeu de um alimento (em qualquer medida) */
 function amountSheet(f, meal) {
+  const units = unitsFor(f); const gOf = (k) => units.find((x) => x[0] === k)?.[2] || 1;
   sheet(f.name, `<form class="form">
     <p class="small muted">${f.kcal} kcal em 100 g · C ${f.c} g · P ${f.p} g · G ${f.f} g</p>
     <label class="field"><span>Refeição</span><select name="meal">${Object.entries(MEAL_NAMES).map(([k, l]) => opt(k, l, meal)).join('')}</select></label>
-    <div class="row gap"><label class="field grow"><span>Quantidade</span><input name="q" inputmode="decimal" value="1"></label>
-      <label class="field grow"><span>Medida</span><select name="u">${f.pg ? opt('p', f.pl ? `${f.pl} (${f.pg} g)` : `porção (${f.pg} g)`, 'p') : ''}${opt('g', 'gramas', f.pg ? '' : 'g')}</select></label></div>
+    <div class="row gap"><label class="field dt-qf"><span>Quanto</span><input name="q" inputmode="decimal" value="${defQty(units[0][0], f)}"></label>
+      <label class="field grow"><span>Medida</span><select name="u">${units.map(([k, l]) => opt(k, l, units[0][0])).join('')}</select></label></div>
     <p class="dt-calc" id="dt-calc"></p>
     <button class="btn primary block">Adicionar</button></form>`, {
     onMount: (root) => {
-      const calc = () => { const q = Number(String(root.querySelector('[name=q]').value).replace(',', '.')) || 0; const g = root.querySelector('[name=u]').value === 'p' ? q * f.pg : q;
-        root.querySelector('#dt-calc').textContent = `${r0(g)} g = ${r0(f.kcal * g / 100)} kcal`; };
-      root.querySelector('[name=q]').addEventListener('input', calc); root.querySelector('[name=u]').addEventListener('change', (e) => { if (e.target.value === 'g') root.querySelector('[name=q]').value = f.pg || 100; else root.querySelector('[name=q]').value = 1; calc(); });
-      if (!f.pg) root.querySelector('[name=q]').value = 100; calc();
+      const q = root.querySelector('[name=q]'); const u = root.querySelector('[name=u]');
+      const calc = () => { const g = (Number(String(q.value).replace(',', '.')) || 0) * gOf(u.value);
+        root.querySelector('#dt-calc').textContent = `${r0(g)} g = ${r0(f.kcal * g / 100)} kcal · C ${r0(f.c * g / 100)} · P ${r0(f.p * g / 100)} · G ${r0(f.f * g / 100)}`; };
+      q.addEventListener('input', calc); u.addEventListener('change', () => { q.value = String(defQty(u.value, f)).replace('.', ','); calc(); }); calc();
     },
     onSubmit: (fd) => {
-      const q = Number(String(fd.get('q')).replace(',', '.')) || 0; const g = fd.get('u') === 'p' ? q * f.pg : q;
+      const g = (Number(String(fd.get('q')).replace(',', '.')) || 0) * gOf(fd.get('u'));
       if (!(g > 0)) { toast('Informe a quantidade'); return false; }
       addEntry(ui.dtDay || dateKey(), fd.get('meal'), f, g); toast(`${f.name} adicionado ✓`);
       return undefined;
@@ -228,8 +213,11 @@ function foodSheet(v = {}) {
   });
 }
 A.dtNew = () => foodSheet();
+A.dtScanMenu = () => sheet('O que você quer escanear?', `
+  <label class="btn primary block dt-scan-opt">🍽️ Prato de comida<small>a foto do prato: o app reconhece os alimentos e calcula</small><input type="file" accept="image/*" capture="environment" hidden data-change="dtPlate"></label>
+  <label class="btn ghost block dt-scan-opt">🏷️ Tabela nutricional<small>da embalagem: depois você diz quanto usou e o app calcula</small><input type="file" accept="image/*" capture="environment" hidden data-change="dtScan"></label>`);
 C.dtScan = async (el) => {
-  const file = el.files?.[0]; el.value = ''; if (!file) return;
+  const file = el.files?.[0]; el.value = ''; if (!file) return; closeSheet();
   ui.dtBusy = 'Lendo a tabela nutricional…'; rerender();
   try {
     const { ocr, prepImage } = await import('./finance-import.js');
@@ -244,7 +232,7 @@ C.dtScan = async (el) => {
 /* ---------- scanner de prato (Google Gemini, pelo WordPress) ---------- */
 const W = () => window.MR_WP || null;
 C.dtPlate = async (el) => {
-  const file = el.files?.[0]; el.value = ''; if (!file) return;
+  const file = el.files?.[0]; el.value = ''; if (!file) return; closeSheet();
   if (!W()?.rest) return sheet('Scanner de prato', '<p>O scanner de prato funciona quando o app é aberto pelo endereço do WordPress (seusite.com.br/minha-rotina/), porque é lá que fica a ligação com o Google.</p>');
   ui.dtBusy = 'Analisando o prato… (uns 5 a 15 segundos)'; rerender();
   try {
