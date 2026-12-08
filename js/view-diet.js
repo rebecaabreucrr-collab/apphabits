@@ -1,11 +1,10 @@
 // Dieta: meta de calorias (peso, altura, idade, atividade e objetivo), registro das refeições,
-// busca de alimentos, scanner da tabela nutricional (leitura no próprio aparelho) e sugestões do que comer.
+// busca de alimentos com várias medidas e cadastro de alimentos próprios.
 import { state, save } from './store.js';
 import { esc, dateKey, addDays, fmtLong, uid } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, opt, confirmSheet, closeSheet, bar } from './ui.js';
 import { FOODS } from './foods.js';
 
-const W = () => window.MR_WP || null;
 const D = () => (state.diet ||= { profile: null, log: {}, custom: [], weights: {} });
 const MEAL_NAMES = { cafe: 'Café da manhã', almoco: 'Almoço', lanche: 'Lanche', jantar: 'Jantar' };
 const ACT = { 1.2: 'Sedentária (quase não se exercita)', 1.375: 'Leve (1–3 treinos por semana)', 1.55: 'Moderada (3–5 treinos por semana)', 1.725: 'Intensa (6–7 treinos por semana)' };
@@ -25,38 +24,6 @@ export function dietTarget(p) {
   return { bmr: r0(bmr), tdee: r0(tdee), kcal, prot, fat, carb };
 }
 
-/** lê a tabela nutricional (texto do OCR) e devolve os valores de UMA porção */
-export function parseLabel(text) {
-  const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const num = (s) => Number(String(s).replace(',', '.'));
-  const t = norm(text);
-  const pm = t.match(/por[cç]ao[^0-9]{0,25}(\d+[.,]?\d*)\s*(g|ml)\b/);
-  const portion = pm ? num(pm[1]) : 0;
-  const has100 = /\b100\s*(g|ml)\b/.test(t); // rótulo novo: coluna de 100 g e coluna da porção
-  // valor da porção: no rótulo novo é a 2ª coluna (a 1ª é 100 g); no antigo, o único número
-  const pick = (vals) => {
-    if (!vals.length) return null;
-    if (has100 && vals.length >= 2) return portion ? vals[1] : (vals[0]);
-    return vals[0];
-  };
-  const per100 = has100 && !portion; // só achou a coluna de 100 g
-  const find = (re) => {
-    const l = lines.find((x) => re.test(norm(x))); if (!l) return null;
-    const n = norm(l);
-    const kc = [...n.matchAll(/(\d+[.,]?\d*)\s*kcal/g)].map((m) => num(m[1]));
-    const vals = re.source.includes('energ') && kc.length ? kc
-      : [...n.replace(/\(.*?\)/g, ' ').replace(/\d+\s*%/g, ' ').matchAll(/(\d+[.,]?\d*)/g)].map((m) => num(m[1]));
-    return pick(vals);
-  };
-  const kcal = find(/valor energ|energia|calorias/);
-  if (kcal == null) return null;
-  return {
-    portion: per100 ? 100 : portion || 100, kcal,
-    carb: find(/carboidrato/) ?? 0, prot: find(/proteina/) ?? 0, fat: find(/gorduras? totais|lipideos|gorduras?\b/) ?? 0,
-  };
-}
-
 /* ---------- registro ---------- */
 const dayLog = (k) => (D().log[k] ||= []);
 const sum = (list) => list.reduce((a, x) => ({ kcal: a.kcal + x.kcal, c: a.c + (x.c || 0), p: a.p + (x.p || 0), f: a.f + (x.f || 0) }), { kcal: 0, c: 0, p: 0, f: 0 });
@@ -65,7 +32,7 @@ function addEntry(k, meal, food, grams) {
   dayLog(k).push({ id: uid(), meal, name: food.name, g: r0(grams), kcal: r0(food.kcal * m), c: r1(food.c * m), p: r1(food.p * m), f: r1(food.f * m) });
   save();
 }
-/** todos os alimentos, por 100 g: os da lista + os que você escaneou/criou */
+/** todos os alimentos, por 100 g: os da lista + os que você cadastrou */
 function allFoods() {
   const base = FOODS.map(([name, kcal, p, c, f, pg, pl, u]) => ({ name, kcal, p, c, f, pg, pl, ...u }));
   return [...D().custom, ...base];
@@ -109,9 +76,7 @@ function renderDiet() {
     <div class="dt-side"><div><small>Meta</small><b>${t.kcal}</b></div><div><small>Comido</small><b>${r0(tot.kcal)}</b></div></div>
     <div class="dt-macs">${macro('Carboidratos', tot.c, t.carb, '')}${macro('Proteínas', tot.p, t.prot, '')}${macro('Gorduras', tot.f, t.fat, '')}</div>
   </section>
-  <div class="row gap"><button class="btn primary grow dt-plate" data-act="dtScanMenu">📷 Escanear</button>
-    <button class="btn ghost grow" data-act="dtAdd" data-m="${k === dateKey() ? mealNow() : 'almoco'}">🔍 Buscar alimento</button></div>
-  ${ui.dtBusy ? `<p class="small muted mt">${esc(ui.dtBusy)}</p>` : ''}
+  <button class="btn primary block" data-act="dtAdd" data-m="${k === dateKey() ? mealNow() : 'almoco'}">🔍 Buscar alimento</button>
   ${Object.entries(MEAL_NAMES).map(([m, name]) => { const xs = log.filter((x) => x.meal === m); const s = sum(xs);
     return `<section class="card dt-meal"><div class="card-head"><h2>${name}</h2><small>${r0(s.kcal)} kcal</small></div>
       ${xs.length ? `<ul class="dt-list">${xs.map((x) => `<li><div class="grow" data-act="dtRename" data-id="${x.id}" role="button" tabindex="0"><b>${esc(x.name)}</b><small>${x.g} g · C ${r0(x.c)} · P ${r0(x.p)} · G ${r0(x.f)}</small></div><b class="dt-k">${x.kcal}</b>
@@ -183,7 +148,7 @@ const resultsHtml = (q) => {
   const n = nrm(q.trim());
   const list = allFoods().filter((f) => !n || nrm(f.name).includes(n)).slice(0, 40);
   return list.length ? list.map((f) => `<li data-act="dtPick" data-n="${esc(f.name)}"><div class="grow"><b>${esc(f.name)}</b><small>${f.pl ? `${esc(f.pl)} · ${r0(f.kcal * f.pg / 100)} kcal` : `${f.kcal} kcal / 100 g`}</small></div><span class="t-go">›</span></li>`).join('')
-    : `<li class="muted small">Não achei "${esc(q)}". Escaneie a tabela da embalagem ou cadastre abaixo.</li>`;
+    : `<li class="muted small">Não achei "${esc(q)}". Cadastre abaixo com os valores da embalagem.</li>`;
 };
 A.dtAdd = (el) => {
   ui.dtMeal = el.dataset.m || mealNow();
@@ -194,10 +159,9 @@ A.dtAdd = (el) => {
   });
 };
 A.dtPick = (el) => { const f = allFoods().find((x) => x.name === el.dataset.n); if (f) amountSheet(f, ui.dtMeal || mealNow()); };
-/** cadastrar (ou conferir o que o scanner leu): valores de UMA porção */
+/** cadastrar alimento: valores de UMA porção (da embalagem) */
 function foodSheet(v = {}) {
-  sheet(v.kcal != null ? 'Conferir o que li' : 'Cadastrar alimento', `<form class="form">
-    ${v.kcal != null ? '<p class="small muted">Confira os números com a embalagem antes de salvar.</p>' : ''}
+  sheet('Cadastrar alimento', `<form class="form">
     <label class="field"><span>Nome</span><input name="name" required value="${esc(v.name || '')}" placeholder="Ex.: Iogurte proteico morango"></label>
     <div class="row gap"><label class="field grow"><span>Porção (g ou ml)</span><input name="pg" inputmode="decimal" required value="${v.portion || ''}"></label>
       <label class="field grow"><span>Calorias da porção</span><input name="kcal" inputmode="decimal" required value="${v.kcal ?? ''}"></label></div>
@@ -223,85 +187,6 @@ A.dtRename = (el) => {
     onSubmit: (fd) => { const n = String(fd.get('name') || '').trim(); if (!n) return false; x.name = n; save(); toast('Nome atualizado ✓'); return undefined; },
   });
 };
-A.dtScanMenu = () => sheet('O que você quer escanear?', `
-  <label class="btn primary block dt-scan-opt">🍽️ Prato de comida<small>a foto do prato: o app reconhece os alimentos e calcula</small><input type="file" accept="image/*" hidden data-change="dtPlate"></label>
-  <label class="btn ghost block dt-scan-opt">🏷️ Tabela nutricional<small>da embalagem: depois você diz quanto usou e o app calcula</small><input type="file" accept="image/*" hidden data-change="dtScan"></label>`);
-C.dtScan = async (el) => {
-  const file = el.files?.[0]; el.value = ''; if (!file) return; closeSheet();
-  ui.dtBusy = 'Lendo a tabela nutricional…'; rerender();
-  try {
-    // com a chave do Google no WordPress, quem lê é o Gemini (acerta bem mais que o leitor do celular)
-    if (W()?.rest) {
-      const { resizePhoto } = await import('./photos.js');
-      const res = await fetch(W().rest + 'comida', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': W().nonce, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: await resizePhoto(file, 1600), mode: 'tabela' }) }).catch(() => null);
-      const data = res ? await res.json().catch(() => ({})) : {};
-      if (res?.ok) {
-        ui.dtBusy = ''; rerender(); ui.dtMeal = mealNow();
-        const x = data.items?.[0];
-        if (!x) { toast(data.note || 'Não achei a tabela nutricional nessa foto. Tente mais perto, ou digite.'); return foodSheet(); }
-        return foodSheet({ name: x.name === 'Produto' ? '' : x.name, portion: x.g || 100, kcal: x.kcal, carb: x.c, prot: x.p, fat: x.f });
-      }
-      if (res && res.status !== 400) { ui.dtBusy = ''; rerender(); return toast(data.message || `Erro ${res.status}`); } // 400 = sem chave: usa o leitor do celular
-    }
-    const { ocr, prepImage } = await import('./finance-import.js');
-    const text = await ocr(await prepImage(file), (m) => { ui.dtBusy = m; });
-    const v = parseLabel(text);
-    ui.dtBusy = ''; rerender(); ui.dtMeal = mealNow();
-    if (!v) { toast('Não consegui ler as calorias. Tente mais perto e com luz, ou digite.'); return foodSheet(); }
-    foodSheet(v);
-  } catch (err) { ui.dtBusy = ''; rerender(); toast(err.message || 'Não consegui ler a foto'); }
-};
-
-/* ---------- scanner de prato (Google Gemini, pelo WordPress) ---------- */
-C.dtPlate = async (el) => {
-  const file = el.files?.[0]; el.value = ''; if (!file) return; closeSheet();
-  if (!W()?.rest) return sheet('Scanner de prato', '<p>O scanner de prato funciona quando o app é aberto pelo endereço do WordPress (seusite.com.br/minha-rotina/), porque é lá que fica a ligação com o Google.</p>');
-  ui.dtBusy = 'Analisando o prato… (uns 5 a 15 segundos)'; rerender();
-  try {
-    const { resizePhoto } = await import('./photos.js');
-    const photo = await resizePhoto(file, 1024);
-    const res = await fetch(W().rest + 'comida', { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': W().nonce, 'Content-Type': 'application/json' }, body: JSON.stringify({ image: photo }) });
-    const data = await res.json().catch(() => ({}));
-    ui.dtBusy = ''; rerender();
-    if (!res.ok) return toast(data.message || `Erro ${res.status}`);
-    if (!data.items?.length) return toast(data.note || 'Não reconheci comida nessa foto. Tente de cima, com o prato inteiro.');
-    plateSheet(data.items, photo, data.note);
-  } catch (err) { ui.dtBusy = ''; rerender(); toast(err.message || 'Não consegui analisar a foto'); }
-};
-/** conferir o que o scanner viu: dá para mudar nome e gramas (as calorias acompanham) e tirar itens */
-function plateSheet(items, photo, note) {
-  const row = (x, i) => `<fieldset class="dt-pi" data-i="${i}"><label class="toggle-line"><input type="checkbox" name="inc" value="${i}" checked><span><input class="dt-pn" name="n${i}" value="${esc(x.name)}" aria-label="Alimento"></span></label>
-    <div class="row gap"><label class="field grow"><span>Gramas</span><input name="g${i}" inputmode="decimal" value="${x.g}"></label><p class="dt-pk grow" id="dt-pk${i}"></p></div></fieldset>`;
-  sheet('O que tem no prato', `<form class="form">
-    <img class="dt-photo" src="${photo}" alt="Foto do prato">
-    ${note ? `<p class="small muted">${esc(note)}</p>` : ''}
-    <p class="small muted">Estimativa pela foto. Confira as quantidades: mudando os gramas, as calorias acompanham.</p>
-    ${items.map(row).join('')}
-    <p class="dt-calc" id="dt-ptot"></p>
-    <label class="field"><span>Refeição</span><select name="meal">${Object.entries(MEAL_NAMES).map(([k, l]) => opt(k, l, mealNow())).join('')}</select></label>
-    <button class="btn primary block">Adicionar ao dia</button></form>`, {
-    onMount: (root) => {
-      const calc = () => {
-        let tot = 0;
-        items.forEach((x, i) => { const g = Number(String(root.querySelector(`[name=g${i}]`).value).replace(',', '.')) || 0; const k = x.g ? g / x.g : 0;
-          root.querySelector(`#dt-pk${i}`).textContent = `${r0(x.kcal * k)} kcal · C ${r0(x.c * k)} · P ${r0(x.p * k)} · G ${r0(x.f * k)}`;
-          if (root.querySelector(`[name=inc][value="${i}"]`).checked) tot += x.kcal * k; });
-        root.querySelector('#dt-ptot').textContent = `Total: ${r0(tot)} kcal`;
-      };
-      root.querySelector('form').addEventListener('input', calc); root.querySelector('form').addEventListener('change', calc); calc();
-    },
-    onSubmit: (fd) => {
-      const day = ui.dtDay || dateKey(); let n = 0;
-      for (const i of fd.getAll('inc').map(Number)) {
-        const x = items[i]; const g = Number(String(fd.get(`g${i}`)).replace(',', '.')) || 0; const k = x.g ? g / x.g : 0; if (!g) continue;
-        dayLog(day).push({ id: uid(), meal: fd.get('meal'), name: String(fd.get(`n${i}`) || x.name).trim(), g: r0(g), kcal: r0(x.kcal * k), c: r1(x.c * k), p: r1(x.p * k), f: r1(x.f * k) }); n++;
-      }
-      save(); toast(`${n} alimento(s) adicionado(s) ✓`);
-    },
-  });
-}
-
 /** tile da tela inicial */
 export function dietTile() {
   const p = D().profile;
