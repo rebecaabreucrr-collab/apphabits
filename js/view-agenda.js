@@ -42,7 +42,7 @@ async function gapi(method, path, { body, query = '' } = {}) {
   if (!res.ok) throw new Error(data.message || `Erro ${res.status}`);
   return data;
 }
-const rerenderIfHere = () => { const h = location.hash; if (h.startsWith('#/agenda') || h.startsWith('#/hoje') || h.startsWith('#/looks') || h === '') rerender(); };
+const rerenderIfHere = () => { const h = location.hash; if (h.startsWith('#/agenda') || h.startsWith('#/hoje') || h === '') rerender(); };
 
 /** status + agendas + eventos do período (no máximo a cada 3 min, a não ser que force) */
 async function gRefresh({ force = false, s, e } = {}) {
