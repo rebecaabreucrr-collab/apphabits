@@ -34,8 +34,9 @@ function addEntry(k, meal, food, grams) {
 }
 /** todos os alimentos, por 100 g: os da lista + os que você cadastrou */
 function allFoods() {
-  const base = FOODS.map(([name, kcal, p, c, f, pg, pl, u]) => ({ name, kcal, p, c, f, pg, pl, ...u }));
-  return [...D().custom, ...base];
+  const mine = D().custom; const hide = new Set(mine.flatMap((x) => [x.name, x.orig]));
+  const base = FOODS.map(([name, kcal, p, c, f, pg, pl, u]) => ({ name, kcal, p, c, f, pg, pl, ...u })).filter((x) => !hide.has(x.name)); // editado por você vale no lugar do original
+  return [...mine, ...base];
 }
 const nrm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const mealNow = () => { const h = new Date().getHours(); return h < 10 ? 'cafe' : h < 15 ? 'almoco' : h < 18 ? 'lanche' : 'jantar'; };
@@ -147,7 +148,7 @@ function amountSheet(f, meal) {
 const resultsHtml = (q) => {
   const n = nrm(q.trim());
   const list = allFoods().filter((f) => !n || nrm(f.name).includes(n)).slice(0, 40);
-  return list.length ? list.map((f) => `<li data-act="dtPick" data-n="${esc(f.name)}"><div class="grow"><b>${esc(f.name)}</b><small>${f.pl ? `${esc(f.pl)} · ${r0(f.kcal * f.pg / 100)} kcal` : `${f.kcal} kcal / 100 g`}</small></div><span class="t-go">›</span></li>`).join('')
+  return list.length ? list.map((f) => `<li data-act="dtPick" data-n="${esc(f.name)}"><div class="grow"><b>${esc(f.name)}</b><small>${f.pl ? `${esc(f.pl)} · ${r0(f.kcal * f.pg / 100)} kcal` : `${f.kcal} kcal / 100 g`}</small></div><button class="icon-btn sm" data-act="dtFoodEdit" data-n="${esc(f.name)}" aria-label="Editar ${esc(f.name)}">✎</button></li>`).join('')
     : `<li class="muted small">Não achei "${esc(q)}". Cadastre abaixo com os valores da embalagem.</li>`;
 };
 A.dtAdd = (el) => {
@@ -160,25 +161,37 @@ A.dtAdd = (el) => {
 };
 A.dtPick = (el) => { const f = allFoods().find((x) => x.name === el.dataset.n); if (f) amountSheet(f, ui.dtMeal || mealNow()); };
 /** cadastrar alimento: valores de UMA porção (da embalagem) */
-function foodSheet(v = {}) {
-  sheet('Cadastrar alimento', `<form class="form">
-    <label class="field"><span>Nome</span><input name="name" required value="${esc(v.name || '')}" placeholder="Ex.: Iogurte proteico morango"></label>
-    <div class="row gap"><label class="field grow"><span>Porção (g ou ml)</span><input name="pg" inputmode="decimal" required value="${v.portion || ''}"></label>
-      <label class="field grow"><span>Calorias da porção</span><input name="kcal" inputmode="decimal" required value="${v.kcal ?? ''}"></label></div>
-    <div class="row gap"><label class="field grow"><span>Carbo (g)</span><input name="c" inputmode="decimal" value="${v.carb ?? ''}"></label>
-      <label class="field grow"><span>Proteína (g)</span><input name="p" inputmode="decimal" value="${v.prot ?? ''}"></label>
-      <label class="field grow"><span>Gordura (g)</span><input name="f" inputmode="decimal" value="${v.fat ?? ''}"></label></div>
-    <button class="btn primary block">Salvar e escolher a quantidade</button></form>`, {
+/** cadastrar ou editar alimento: valores de UMA porção (da embalagem) */
+function foodSheet(old) {
+  const pg = old?.pg || 100; const k = pg / 100; const v = (x) => (old ? String(r1(x * k)).replace('.', ',') : '');
+  sheet(old ? 'Editar alimento' : 'Cadastrar alimento', `<form class="form">
+    <label class="field"><span>Nome</span><input name="name" required value="${esc(old?.name || '')}" placeholder="Ex.: Iogurte proteico morango"></label>
+    <div class="row gap"><label class="field grow"><span>Porção (g ou ml)</span><input name="pg" inputmode="decimal" required value="${old ? pg : ''}"></label>
+      <label class="field grow"><span>Nome da porção</span><input name="pl" value="${esc(old?.pl || '1 porção')}"></label></div>
+    <label class="field"><span>Calorias da porção</span><input name="kcal" inputmode="decimal" required value="${old ? r0(old.kcal * k) : ''}"></label>
+    <div class="row gap"><label class="field grow"><span>Carbo (g)</span><input name="c" inputmode="decimal" value="${old ? v(old.c) : ''}"></label>
+      <label class="field grow"><span>Proteína (g)</span><input name="p" inputmode="decimal" value="${old ? v(old.p) : ''}"></label>
+      <label class="field grow"><span>Gordura (g)</span><input name="f" inputmode="decimal" value="${old ? v(old.f) : ''}"></label></div>
+    <button class="btn primary block">${old ? 'Salvar alterações' : 'Salvar e escolher a quantidade'}</button>
+    ${old?.orig ? '<button type="button" class="btn ghost block" id="dt-fdel">Voltar ao original do app</button>' : old?.mine ? '<button type="button" class="btn danger-ghost block" id="dt-fdel">Excluir alimento</button>' : ''}</form>`, {
+    onMount: (root) => root.querySelector('#dt-fdel')?.addEventListener('click', () => {
+      D().custom = D().custom.filter((x) => x.name !== old.name); save(); toast(old.orig ? 'Voltou ao original' : 'Alimento excluído'); A.dtAdd({ dataset: { m: ui.dtMeal } });
+    }),
     onSubmit: (fd) => {
-      const n = (k) => Number(String(fd.get(k) || '').replace(',', '.')) || 0; const pg = n('pg'); const k100 = 100 / (pg || 100);
-      if (!pg || !(n('kcal') >= 0)) { toast('Preencha porção e calorias'); return false; }
-      const f = { name: String(fd.get('name')).trim(), pg, pl: '1 porção', kcal: r1(n('kcal') * k100), c: r1(n('c') * k100), p: r1(n('p') * k100), f: r1(n('f') * k100), mine: true };
-      D().custom = [f, ...D().custom.filter((x) => x.name !== f.name)]; save();
+      const n = (key) => Number(String(fd.get(key) || '').replace(',', '.')) || 0; const npg = n('pg'); const k100 = 100 / (npg || 100);
+      if (!npg || !(n('kcal') >= 0)) { toast('Preencha porção e calorias'); return false; }
+      const { cs, cc, xi, un } = old || {}; // medidas próprias (colher, unidade…) continuam
+      const f = { name: String(fd.get('name')).trim(), pg: npg, pl: String(fd.get('pl') || '').trim() || '1 porção', kcal: r1(n('kcal') * k100), c: r1(n('c') * k100), p: r1(n('p') * k100), f: r1(n('f') * k100),
+        ...(cs && { cs }), ...(cc && { cc }), ...(xi && { xi }), ...(un && { un }),
+        ...(old?.mine || !old ? { mine: true } : { orig: old.orig || old.name }) };
+      D().custom = [f, ...D().custom.filter((x) => x.name !== f.name && x.name !== old?.name)]; save();
+      if (old) { toast('Alimento atualizado ✓'); setTimeout(() => A.dtAdd({ dataset: { m: ui.dtMeal } }), 0); return false; }
       setTimeout(() => amountSheet(f, ui.dtMeal || mealNow()), 0);
       return false;
     },
   });
 }
+A.dtFoodEdit = (el) => { const f = allFoods().find((x) => x.name === el.dataset.n); if (f) foodSheet(f); };
 A.dtNew = () => foodSheet();
 A.dtRename = (el) => {
   const k = ui.dtDay || dateKey(); const x = dayLog(k).find((y) => y.id === el.dataset.id); if (!x) return;
