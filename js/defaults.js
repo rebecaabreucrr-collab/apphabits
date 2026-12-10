@@ -161,6 +161,7 @@ export function defaultState() {
     sleep: { goalHours: 8, bedtime: '21:00', wake: '05:00', log: {} },
     agenda: { items: [] },
     diet: { profile: null, log: {}, custom: [], weights: {} },
+    points: { per: 1, cur: 'USD', pts: 1.8, rate: 5.74 },
     streaks: { on: true, inList: true, hidden: [], pauses: {}, perMonth: 2 },
     focus: { foco: 25, pausa: 5 },
 
@@ -215,6 +216,7 @@ export const TAB_DEFS = {
   sono: { label: 'Sono', icon: 'moon' },
   agenda: { label: 'Agenda', icon: 'calendar' },
   dieta: { label: 'Dieta', icon: 'apple' },
+  pontos: { label: 'Pontos', icon: 'coin' },
   relatorio: { label: 'Relatório', icon: 'pie' },
   treinos: { label: 'Treinos', icon: 'dumbbell' },
   rotina: { label: 'Rotina', icon: 'calendar' },
