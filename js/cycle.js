@@ -1,6 +1,6 @@
 // Ciclo menstrual: períodos, previsões, período fértil e ovulação.
 import { state, save } from './store.js';
-import { addDays, diffDays, dateKey } from './utils.js';
+import { addDays, diffDays, dateKey, fmtShort } from './utils.js';
 
 export const PHASES = {
   menstruacao: { label: 'Menstruação', color: 'period', icon: '🩸' },
@@ -48,14 +48,16 @@ export function cycleStats() {
 
 /** próximas datas previstas de menstruação + atraso */
 export function predictions(st = cycleStats(), today = dateKey(), count = 8) {
-  if (!st.ps.length) return { starts: [], late: 0 };
+  if (!st.ps.length) return { starts: [], late: 0, due: null };
   const last = st.ps[st.ps.length - 1];
-  let s = addDays(last.start, st.cycleLen);
+  const due = addDays(last.start, st.cycleLen); // data prevista pelos seus registros (não muda com o atraso)
+  let s = due;
   let late = 0;
-  if (s < today && last.end < today) { late = diffDays(s, today); s = today; }
+  // atrasada: o ciclo atual continua (dia 31, 32…) e a próxima pode vir a qualquer momento (a partir de amanhã)
+  if (s < today && last.end < today) { late = diffDays(s, today); s = addDays(today, 1); }
   const starts = [];
   for (let i = 0; i < count; i++) starts.push(addDays(s, i * st.cycleLen));
-  return { starts, late };
+  return { starts, late, due };
 }
 
 /** informações de um dia: fase, dia do ciclo, ovulação daquele ciclo */
@@ -86,7 +88,7 @@ export function cycleSummary(today = dateKey()) {
   if (!st.ps.length) return { empty: true, st };
   const pred = predictions(st, today);
   const info = dayInfo(today, st, pred);
-  const next = pred.starts.find((s) => s > today) || pred.starts[0];
+  const next = pred.starts.find((s) => s >= today) || pred.starts[0];
   const inPeriod = info.phase === 'menstruacao';
   const curPeriod = st.ps.find((p) => p.start <= today && today <= p.end);
   // próxima ovulação a partir de hoje
@@ -108,8 +110,10 @@ export function cycleSummary(today = dateKey()) {
   else if (inFertile) fertileText = `Período fértil · ovulação ${daysToOvu > 0 ? `em ${daysToOvu} dia${daysToOvu > 1 ? 's' : ''}` : 'foi ontem'}`;
   else if (daysToOvu > 0) { const f = diffDays(today, fertileStart); fertileText = `Período fértil em ${f} dia${f > 1 ? 's' : ''}`; }
   else fertileText = 'Fora do período fértil';
+  if (pred.late > 0) fertileText = `Era prevista para ${fmtShort(pred.due)} · registre quando vier`;
+  else if (!inPeriod && next === today) fertileText = 'Registre quando vier';
   return { st, pred, info, next, ovu, fertileStart, fertileEnd, inFertile, inPeriod, curPeriod, chance, daysToOvu, title, sub, fertileText,
-    late: pred.late, cycleDay: info.cycleDay };
+    late: pred.late, due: pred.due, cycleDay: info.cycleDay };
 }
 
 /** marca a menstruação começando em k (preenche a duração média, como previsão editável) */

@@ -266,7 +266,8 @@ function tileMap(k) {
   T.agua = `<a class="tile t-sky" href="#/hoje"><span class="tile-ico">💧</span><div><b>${wt} ml</b><small>de ${state.water.goal} ml de água</small>${bar(wt / state.water.goal)}</div></a>`;
   const cs = cycleSummary(dateKey());
   T.ciclo = cs.empty ? `<a class="tile t-rose" href="#/ciclo"><span class="tile-ico">🌸</span><div><b>Meu ciclo</b><small>registrar</small></div></a>`
-    : `<a class="tile t-rose" href="#/ciclo"><span class="tile-ico">🌸</span><div><b>${cs.inPeriod ? `${cs.title} ${cs.sub}` : `Menstruação em ${cs.title}`}</b><small>${cs.fertileText}</small></div></a>`;
+    : `<a class="tile t-rose" href="#/ciclo"><span class="tile-ico">🌸</span><div><b>${cs.inPeriod ? `${cs.title} ${cs.sub}` : cs.late ? `Menstruação atrasada · ${cs.title}` : cs.next === dateKey() ? 'Menstruação prevista para hoje' : `Menstruação em ${cs.title}`}</b>
+      <small>${cs.inPeriod || cs.late || cs.next === dateKey() ? cs.fertileText : `prevista para ${fmtShort(cs.next)} · ${cs.fertileText}`}</small></div></a>`;
   return T;
 }
 

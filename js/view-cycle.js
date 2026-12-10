@@ -29,7 +29,7 @@ export function cycleWheel(sum, size = 270) {
     dots += `<circle class="cw cw-${PHASES[ph]?.color || 'neutral'} ${isT ? 'cw-today' : ''}" cx="${(c + R * Math.cos(a)).toFixed(1)}" cy="${(c + R * Math.sin(a)).toFixed(1)}" r="${(isT ? 11 : len > 32 ? 4.5 : 5.5) * (size < 200 ? 0.6 : 1)}"/>`;
   }
   return `<div class="wheel ${size < 200 ? 'sm' : ''}" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}" aria-hidden="true">${dots}</svg>
-    <div class="wheel-center" style="inset:${Math.round(size * 0.165)}px"><small>${sum.inPeriod ? 'Menstruação' : sum.late ? 'Menstruação' : 'Faltam'}</small><b>${sum.title}</b><small>${sum.sub}</small>
+    <div class="wheel-center" style="inset:${Math.round(size * 0.165)}px"><small>${sum.inPeriod || sum.late || sum.next === dateKey() ? 'Menstruação' : 'Faltam'}</small><b>${sum.title}</b><small>${sum.sub}</small>
     <span class="wheel-day">Dia ${info.cycleDay} do ciclo</span></div></div>`;
 }
 
