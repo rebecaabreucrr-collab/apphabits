@@ -97,8 +97,9 @@ function migrate(s) {
     const tabs = s.settings.tabs || [];
     if (!tabs.some((t) => t.id === 'dieta') && tabs.length < 6) tabs.push({ id: 'dieta', label: 'Dieta' });
   }
-  // Looks saiu do app: tira a aba e o card da tela inicial
-  s.settings.tabs = (s.settings.tabs || []).filter((t) => t.id !== 'looks');
+  // Looks e a calculadora de pontos saíram do app: tira as abas e o card
+  s.settings.tabs = (s.settings.tabs || []).filter((t) => !['looks', 'pontos'].includes(t.id));
+  delete s.points;
   if (s.settings.home?.cards) s.settings.home.cards = s.settings.home.cards.filter((c) => c.id !== 'looks');
   const H = defaultHome();
   s.settings.home ||= H;

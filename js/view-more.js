@@ -16,7 +16,7 @@ const item = (href, icon, title, sub, color = 'rose') => `<a class="menu-item" h
   <div class="grow"><b>${title}</b><small>${sub}</small></div><span class="t-go">›</span></a>`;
 
 /* telas que não estão na barra de baixo (o Desafio fica dentro de Metas) */
-const SCREEN_COLORS = { agenda: 'sky', dieta: 'emerald', pontos: 'violet', metas: 'violet', estudo: 'sky', ingles: 'violet', financas: 'violet', relatorio: 'pink', sono: 'sky', leitura: 'orange', cuidados: 'pink', ciclo: 'pink', remedios: 'violet', treinos: 'rose', rotina: 'violet' };
+const SCREEN_COLORS = { agenda: 'sky', dieta: 'emerald', metas: 'violet', estudo: 'sky', ingles: 'violet', financas: 'violet', relatorio: 'pink', sono: 'sky', leitura: 'orange', cuidados: 'pink', ciclo: 'pink', remedios: 'violet', treinos: 'rose', rotina: 'violet' };
 const otherScreens = () => OPTIONAL_TABS.filter((id) => id !== 'desafio' && !state.settings.tabs.some((t) => t.id === id));
 const isInstalled = () => window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 
@@ -97,7 +97,7 @@ A.setLayout = (el) => { state.settings.layout = el.dataset.l; save(); rerender()
 A.setTheme = (el) => { state.settings.theme = el.dataset.t; save(); rerender(); };
 
 /* ---------- Abas ---------- */
-const OPTIONAL_TABS = ['agenda', 'dieta', 'pontos', 'metas', 'desafio', 'estudo', 'ingles', 'financas', 'relatorio', 'sono', 'leitura', 'cuidados', 'ciclo', 'remedios', 'treinos', 'rotina'];
+const OPTIONAL_TABS = ['agenda', 'dieta', 'metas', 'desafio', 'estudo', 'ingles', 'financas', 'relatorio', 'sono', 'leitura', 'cuidados', 'ciclo', 'remedios', 'treinos', 'rotina'];
 function renderTabs() {
   const on = state.settings.tabs;
   const off = OPTIONAL_TABS.filter((id) => !on.some((t) => t.id === id));
