@@ -300,7 +300,7 @@ export const PHRASES = [
 ];
 export const DASH_NAMES = {
   frase: 'Frase do dia',
-  resumo: 'Hábitos + quadrado da direita', semana: 'Semana', agua: 'Água', cards: 'Cards de resumo',
+  resumo: 'Hábitos e quadrado ao lado', semana: 'Semana', agua: 'Água', cards: 'Cards de resumo',
   rotina: 'Rotina do dia', desafio: 'Metas do desafio',
 };
 

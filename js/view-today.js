@@ -185,7 +185,7 @@ function waterCard(k) {
   const log = state.water.log[k] || [];
   return `<section class="card water">
     <div class="water-top"><span class="t-icon bg-soft-sky">💧</span>
-      <div class="grow"><b>Água · ${tot} ml de ${goal} ml</b><small>${tot >= goal ? 'Meta batida! 💜' : `faltam ${goal - tot} ml`}</small></div>
+      <div class="grow"><b>Água · ${tot} ml de ${goal} ml</b><small>${tot >= goal ? 'Meta batida! 💜' : `faltam ${goal - tot} ml`} · <button class="link water-goal" data-act="waterGoalEdit">mudar meta</button></small></div>
       ${log.length ? `<button class="icon-btn sm" data-act="waterUndo" data-d="${k}" aria-label="Desfazer o último">↺</button>` : ''}</div>
     <div class="water-bar"><span style="width:${pct * 100}%"></span>${[0.25, 0.5, 0.75].map((x) => `<i style="left:${x * 100}%"></i>`).join('')}</div>
     <small class="water-q">Quanto você tomou?</small>
@@ -281,7 +281,7 @@ function tiles(k) {
   return `<div class="tiles ${H.cardsLayout === 'lista' ? 'as-list' : ''}">${list.join('')}</div>`;
 }
 
-/* quadrado da direita (escolhido em Mais → Tela inicial) */
+/* quadrado da direita (escolhido em Mais → Tela Hoje) */
 function sideSquare(k) {
   const kind = state.settings.home.square2 || 'ciclo';
   const sq = (href, title, sub, inner, foot, cls = '') => `<a class="square sq-alt ${cls}" href="${href}"><div class="sq-head"><span>${title}</span><small>${sub}</small></div>${inner}<small class="sq-foot">${foot}</small></a>`;

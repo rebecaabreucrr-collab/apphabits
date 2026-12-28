@@ -123,7 +123,7 @@ function googleCard() {
     <p class="small">Por isso a sua Google Agenda não aparece aqui. Para ver e editar a agenda (no celular também):</p>
     <ol class="small ag-steps"><li>Abra no Safari o endereço do app no seu site: <b>seusite.com.br/minha-rotina/</b> e entre com seu usuário do WordPress.</li>
       <li>Toque em <b>Compartilhar → Adicionar à Tela de Início</b>.</li><li>Apague o ícone antigo do app e use só o novo.</li></ol>
-    <p class="small muted">Seus dados vão junto se você fizer antes <b>Mais → Backup → Salvar</b> aqui e depois <b>Restaurar</b> no app novo.</p></section>`;
+    <p class="small muted">Seus dados vão junto se você fizer antes <b>Mais → Backup e conta → Salvar backup</b> aqui e depois <b>Restaurar</b> no app novo.</p></section>`;
   const st = G.status;
   if (!st) return `<section class="card ag-side"><p class="small muted">Verificando a Google Agenda…</p></section>`;
   if (!st.configured) return `<section class="card ag-side"><h2>Google Agenda</h2><p class="small muted">Falta ligar o Google. Se você usa o <b>Recontar Gestão</b>, conecte a Google Agenda por lá e volte aqui. Senão, veja o passo a passo no painel do WordPress: <b>Minha Rotina → Google Agenda</b>. Depois volte aqui e toque em Conectar.</p></section>`;

@@ -15,58 +15,34 @@ import { S, dragHandle, trashBtn } from './drag.js';
 const item = (href, icon, title, sub, color = 'rose') => `<a class="menu-item" href="${href}"><span class="t-icon bg-soft-${color}">${icon}</span>
   <div class="grow"><b>${title}</b><small>${sub}</small></div><span class="t-go">›</span></a>`;
 
+/* telas que não estão na barra de baixo (o Desafio fica dentro de Metas) */
+const SCREEN_COLORS = { agenda: 'sky', dieta: 'emerald', pontos: 'violet', metas: 'violet', estudo: 'sky', ingles: 'violet', financas: 'violet', relatorio: 'pink', sono: 'sky', leitura: 'orange', cuidados: 'pink', ciclo: 'pink', remedios: 'violet', treinos: 'rose', rotina: 'violet' };
+const otherScreens = () => OPTIONAL_TABS.filter((id) => id !== 'desafio' && !state.settings.tabs.some((t) => t.id === id));
+const isInstalled = () => window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+
 function renderMore() {
   const L = LAYOUTS[state.settings.layout] || LAYOUTS.rosa;
-  const goal = state.water.goal;
+  const si = syncInfo(), list = otherScreens();
   return `<header class="page-head top"><h1>Mais</h1></header>
   <section class="card profile-card">
     <div class="photo-wrap">
       <label class="photo-pick" aria-label="Escolher foto">${avatarHtml('big')}<span class="photo-badge">📷</span>
         <input type="file" accept="image/*" data-change="profilePhoto" hidden></label>
-      ${state.profile.photo ? '<button class="link small" data-act="photoRemove">Remover foto</button>' : '<small>Toque para pôr sua foto</small>'}
+      ${state.profile.photo ? '<button class="link small" data-act="photoRemove">Remover foto</button>' : ''}
     </div>
-    <label class="field grow"><span>Seu nome (aparece no "Bom dia")</span><input value="${esc(state.profile.name)}" data-change="profileName" placeholder="Seu nome"></label>
+    <label class="field grow"><span>Seu nome</span><input value="${esc(state.profile.name)}" data-change="profileName" placeholder="Seu nome"></label>
   </section>
-  ${authEnabled() && isLoggedIn() ? `<section class="card menu account">
-    <div class="menu-item"><span class="t-icon bg-soft-violet">👤</span><div class="grow"><b>Minha conta</b><small>${esc(currentUser()?.email || '')}</small></div></div>
-    <div class="row gap"><button class="btn ghost grow" data-act="pwChange">Trocar senha</button><button class="btn danger-ghost grow" data-act="logoutAsk">Sair</button></div>
-  </section>` : ''}
-  ${syncCard()}
-  <h3 class="sec-title">Personalizar</h3>
+  ${list.length ? `<h3 class="sec-title">Outras telas</h3>
+  <nav class="more-grid" aria-label="Outras telas">${list.map((id) => `<a href="#/${id}"><span class="t-icon bg-soft-${SCREEN_COLORS[id] || 'rose'}">${svg(TAB_DEFS[id].icon)}</span><b>${TAB_DEFS[id].label}</b></a>`).join('')}</nav>` : ''}
+  <h3 class="sec-title">Configurações</h3>
   <section class="card menu">
-    ${item('#/aparencia', '🎨', 'Layout e cores', `${L.name} · ${{ auto: 'tema automático', light: 'tema claro', dark: 'tema escuro' }[state.settings.theme]}`, 'violet')}
-    ${item('#/abas', '📱', 'Abas do menu', state.settings.tabs.map((t) => t.label).join(', ') || 'só Hoje e Mais', 'rose')}
-    ${item('#/inicio-config', '🧩', 'Tela inicial', 'Blocos, quadrado, cards, frase e rotina', 'sky')}
-    <div class="menu-item"><span class="t-icon bg-soft-sky">💧</span><div class="grow"><b>Meta de água</b><small>por dia</small></div>
-      <select class="mini-select" data-change="waterGoal">${[1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000].map((v) => opt(v, `${v} ml`, goal)).join('')}</select></div>
+    ${item('#/aparencia', '🎨', 'Aparência', `${L.name} · ${{ auto: 'tema automático', light: 'tema claro', dark: 'tema escuro' }[state.settings.theme]}`, 'violet')}
+    ${item('#/inicio-config', '🧩', 'Tela Hoje', 'O que aparece e em que ordem', 'sky')}
+    ${item('#/abas', '📱', 'Barra de baixo', state.settings.tabs.map((t) => esc(t.label)).join(', ') || 'só Hoje e Mais', 'rose')}
+    ${item('#/config', '⚙️', 'Backup e conta', si.enabled ? (si.error ? '<span class="late-txt">Sincronização com erro</span>' : 'Sincronização ativa') : 'Salvar e restaurar seus dados', 'slate')}
   </section>
-  <h3 class="sec-title">Organizar</h3>
-  <section class="card menu">
-    ${item('#/dieta', '🍎', 'Dieta', 'Meta de calorias, refeições e alimentos', 'emerald')}
-    ${item('#/pontos', '💰', 'Calculadora de pontos', 'Pontos do cartão por real ou dólar gasto', 'violet')}
-    ${item('#/agenda', '📅', 'Agenda', 'Compromissos e Google Agenda', 'sky')}
-    ${item('#/metas', '🎯', 'Metas e desafio', 'Objetivos do mês e do ano, desafio de 20 dias', 'violet')}
-    ${item('#/sono', '🌙', 'Sono', 'Horários, qualidade e meta de horas', 'sky')}
-    ${item('#/financas', '👛', 'Finanças', 'Visão geral, movimentações, poupança, investimentos e orçamento', 'violet')}
-    ${item('#/relatorio', '📊', 'Relatório', 'Semana, mês e ano, sequências e dias de pausa', 'pink')}
-    ${item('#/ciclo', '🌸', 'Meu ciclo', 'Menstruação, período fértil e ovulação', 'pink')}
-    ${item('#/estudo', '📚', 'Estudo', 'Cronômetro, matérias, onde parei e histórico', 'sky')}
-    ${item('#/ingles', '💬', 'Inglês', 'Cronômetro, habilidades, onde parei e histórico', 'violet')}
-    ${item('#/remedios', '💊', 'Remédios', 'Horários, doses e informações', 'violet')}
-    ${item('#/rotina', '🗓️', 'Rotina fixa', 'Horários, dias da semana e tarefas da casa', 'violet')}
-    ${item('#/treinos', '🏋️‍♀️', 'Treinos', 'Plano da semana e exercícios', 'rose')}
-    ${item('#/produtos', '🛍️', 'Meus produtos', 'Skincare, cabelo e o que mais você usa', 'pink')}
-    ${item('#/cabelo-edit', '💇‍♀️', 'Cronograma capilar', 'Frequência, ciclo de máscaras e passos', 'sky')}
-    ${item('#/skincare-edit', '🧴', 'Passos do skincare', 'Manhã e noite', 'sky')}
-  </section>
-  <h3 class="sec-title">App</h3>
-  <section class="card menu">
-    ${item('#/config', '⚙️', 'Backup', 'Salvar e restaurar seus dados', 'slate')}
-    ${item('#/instalar', '📲', 'Instalar no iPhone', 'Coloque o app na tela de início', 'violet')}
-  </section>
-  <section class="card update-card"><div class="grow"><b>Versão ${APP_VERSION}</b><small>Se uma mudança não apareceu, toque em atualizar.</small></div>
-    <button class="btn small ghost" data-act="forceUpdate">🔄 Atualizar o app agora</button></section>
-  <p class="center small muted">Minha Rotina · seus dados ficam salvos só neste aparelho</p>`;
+  <button class="btn ghost block" data-act="forceUpdate">🔄 Atualizar o app agora</button>
+  <p class="center small muted">Versão ${APP_VERSION}</p>`;
 }
 C.profilePhoto = async (el) => {
   const f = el.files?.[0]; if (!f) return;
@@ -105,12 +81,11 @@ function syncCard() {
     <button class="btn small ghost" data-act="syncNow">Sincronizar</button></div></section>`;
 }
 A.syncNow = async () => { toast('Sincronizando…'); await syncNow(); rerender(); const si = syncInfo(); toast(si.error ? si.error : 'Sincronizado ✓'); };
-C.waterGoal = (el) => { state.water.goal = Number(el.value); save(); toast('Meta de água atualizada'); rerender(); };
 
 /* ---------- Aparência ---------- */
 function renderLook() {
   const st = state.settings;
-  return `${pageHead('Layout e cores', '#/mais')}
+  return `${pageHead('Aparência', '#/mais')}
   <p class="sub">Escolha o visual do app. Muda na hora.</p>
   <div class="layouts">${Object.entries(LAYOUTS).map(([k, l]) => `<button class="layout-opt lo-${k} ${st.layout === k ? 'on' : ''}" data-act="setLayout" data-l="${k}">
     <span class="lo-prev"><i></i><i></i><i></i></span><b>${l.name}</b><small>${l.desc}</small></button>`).join('')}</div>
@@ -126,8 +101,8 @@ const OPTIONAL_TABS = ['agenda', 'dieta', 'pontos', 'metas', 'desafio', 'estudo'
 function renderTabs() {
   const on = state.settings.tabs;
   const off = OPTIONAL_TABS.filter((id) => !on.some((t) => t.id === id));
-  return `${pageHead('Abas do menu', '#/mais')}
-  <p class="sub">Escolha até 6 abas para a barra de baixo, mude o nome e arraste pelos pontinhos para mudar a ordem. "Hoje" e "Mais" ficam sempre.</p>
+  return `${pageHead('Barra de baixo', '#/mais')}
+  <p class="sub">Escolha até 6 abas para a barra de baixo, mude o nome e arraste pelos pontinhos para mudar a ordem. "Hoje" e "Mais" ficam sempre. As que não estiverem aqui continuam em Mais.</p>
   <section class="card"><h2>Na barra</h2><ul class="mini-list tabs-edit" data-sort="tabs">
     <li class="fixed"><span class="t-icon bg-soft-rose">${svg(TAB_DEFS.hoje.icon)}</span><div class="grow"><b>Hoje</b><small>fixa</small></div></li>
     ${on.map((t, i) => `<li data-si>${dragHandle(t.label)}<span class="t-icon bg-soft-violet">${svg(TAB_DEFS[t.id].icon)}</span>
@@ -151,50 +126,45 @@ A.tabsReset = () => { state.settings.tabs = ['desafio', 'leitura', 'cuidados'].m
 /* ---------- Tela inicial ---------- */
 const sw = (key, label, sub = '') => `<label class="toggle-row"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span>
   <input type="checkbox" class="switch" data-change="homeFlag" data-k="${key}" ${state.settings.home[key] ? 'checked' : ''}></label>`;
+/** onde mais o mesmo assunto já aparece na tela Hoje */
+function shownIn(id) {
+  const on = (b) => state.settings.dash.find((x) => x.id === b)?.on;
+  if (on('resumo') && state.settings.home.square2 === id) return 'já aparece no quadrado';
+  return ['agua', 'desafio'].includes(id) && on(id) ? 'já aparece no bloco próprio' : '';
+}
+/** opções de cada bloco, abertas no próprio bloco */
+const BLOCK_OPTS = {
+  frase: (H) => `<label class="field"><span>Suas frases, uma por linha (em branco = ${PHRASES.length} frases prontas)</span>
+      <textarea rows="4" data-change="homePhrase" placeholder="Ex.: Eu sou capaz! 💜">${esc(H.phrase)}</textarea></label>`,
+  resumo: (H) => `<p class="small muted">O que mostrar ao lado de Hábitos:</p><div class="chips">${Object.entries(SQUARE_NAMES).map(([k, l]) =>
+    `<button class="chip ${H.square2 === k ? 'on' : ''}" data-act="homeSquare" data-k="${k}">${l}</button>`).join('')}</div>`,
+  semana: () => sw('showWeekCycle', 'Mostrar fases do ciclo', 'bolinhas de menstruação e período fértil'),
+  agua: () => `<div class="toggle-row"><span><b>Meta por dia</b></span>${waterSelect()}</div>`,
+  cards: (H) => `<div class="seg">${[['grid', 'Grade'], ['lista', 'Lista']].map(([k, l]) => `<button class="${H.cardsLayout === k ? 'on' : ''}" data-act="homeLayout" data-k="${k}">${l}</button>`).join('')}</div>
+    <ul class="mini-list" data-sort="cards">${H.cards.map((c, i) => { const dup = c.on ? shownIn(c.id) : ''; return `<li class="row-li" data-si>${dragHandle(CARD_NAMES[c.id])}<label class="toggle-line grow"><input type="checkbox" data-change="cardToggle" data-i="${i}" ${c.on ? 'checked' : ''}><span>${CARD_NAMES[c.id]}${dup ? `<small class="muted">${dup}</small>` : ''}</span></label></li>`; }).join('')}</ul>`,
+  rotina: () => `${sw('groupRoutine', 'Separar por manhã, tarde e noite')}${sw('hideDone', 'Esconder tarefas já feitas')}${sw('showFilters', 'Mostrar filtros', 'Todas, Feitas, Pendentes e Atrasadas')}`,
+};
 function renderHomeCfg() {
-  const d = state.settings.dash;
   const H = state.settings.home;
-  return `${pageHead('Tela inicial', '#/mais')}
-  <p class="sub">Deixe a tela "Hoje" do seu jeito. Tudo muda na hora.</p>
-
-  <h3 class="sec-title">Blocos e ordem</h3>
-  <p class="small muted">Arraste pelos pontinhos para mudar a ordem.</p>
-  <ul class="list" data-sort="dash">${d.map((x, i) => `<li data-si>${dragHandle(DASH_NAMES[x.id])}<label class="toggle-line grow"><input type="checkbox" data-change="dashToggle" data-i="${i}" ${x.on ? 'checked' : ''}><span><b>${DASH_NAMES[x.id]}</b></span></label></li>`).join('')}</ul>
-
-  <h3 class="sec-title">Quadrado ao lado de Hábitos</h3>
-  <section class="card"><p class="small muted">Em "Nenhum", o quadrado de Hábitos vira um retângulo ocupando a largura toda.</p><div class="chips">${Object.entries(SQUARE_NAMES).map(([k, l]) =>
-    `<button class="chip ${H.square2 === k ? 'on' : ''}" data-act="homeSquare" data-k="${k}">${l}</button>`).join('')}</div></section>
-
-  <h3 class="sec-title">Frase do dia</h3>
-  <section class="card">
-    ${d.find((x) => x.id === 'frase')?.on ? '' : '<p class="small muted">Ative "Frase do dia" em Blocos para ela aparecer.</p>'}
-    <p class="small muted">O app já vem com ${PHRASES.length} frases motivacionais prontas e mostra uma diferente por dia.</p>
-    <label class="field"><span>Quer usar as suas? Escreva uma por linha (em branco = frases prontas).</span>
-      <textarea rows="4" data-change="homePhrase" placeholder="Ex.: Eu sou capaz! 💜">${esc(H.phrase)}</textarea></label>
-  </section>
-
-  <h3 class="sec-title">Cards de resumo</h3>
-  <section class="card">
-    <div class="seg">${[['grid', 'Grade (2 colunas)'], ['lista', 'Lista']].map(([k, l]) => `<button class="${H.cardsLayout === k ? 'on' : ''}" data-act="homeLayout" data-k="${k}">${l}</button>`).join('')}</div>
-    <ul class="mini-list" data-sort="cards">${H.cards.map((c, i) => `<li class="row-li" data-si>${dragHandle(CARD_NAMES[c.id])}<label class="toggle-line grow"><input type="checkbox" data-change="cardToggle" data-i="${i}" ${c.on ? 'checked' : ''}><span>${CARD_NAMES[c.id]}</span></label></li>`).join('')}</ul>
-  </section>
-
-  <h3 class="sec-title">Rotina do dia</h3>
-  <section class="card">
-    ${sw('groupRoutine', 'Separar por manhã, tarde e noite')}
-    ${sw('hideDone', 'Esconder tarefas já feitas', 'a lista fica só com o que falta')}
-    ${sw('showFilters', 'Mostrar botões Todas / Feitas / Pendentes / Atrasadas')}
-    ${sw('showWeekCycle', 'Mostrar fases do ciclo na semana', 'bolinhas de menstruação e período fértil')}
-  </section>
+  return `${pageHead('Tela Hoje', '#/mais')}
+  <p class="sub">Marque o que quer ver, arraste para mudar a ordem e toque em Opções para ajustar.</p>
+  <ul class="list home-cfg" data-sort="dash">${state.settings.dash.map((x, i) => { const open = ui.homeOpen === x.id; return `<li data-si class="${open ? 'open' : ''}"><div class="hc-row">${dragHandle(DASH_NAMES[x.id])}<label class="toggle-line grow"><input type="checkbox" data-change="dashToggle" data-i="${i}" ${x.on ? 'checked' : ''}><span><b>${DASH_NAMES[x.id]}</b></span></label>
+    ${BLOCK_OPTS[x.id] ? `<button class="link" data-act="homeOpts" data-k="${x.id}" aria-expanded="${open}" aria-label="Opções de ${DASH_NAMES[x.id]}">${open ? 'Fechar' : 'Opções'}</button>` : ''}</div>
+    ${open && BLOCK_OPTS[x.id] ? `<div class="hc-opts">${BLOCK_OPTS[x.id](H)}</div>` : ''}</li>`; }).join('')}</ul>
   <button class="btn ghost block" data-act="homeReset">Voltar ao padrão</button>`;
 }
-C.dashToggle = (el) => { state.settings.dash[Number(el.dataset.i)].on = el.checked; save(); };
+A.homeOpts = (el) => { ui.homeOpen = ui.homeOpen === el.dataset.k ? '' : el.dataset.k; rerender(); };
+/* meta de água: em Tela Hoje → Água e no próprio cartão de água */
+const waterSelect = () => `<select class="mini-select" data-change="waterGoal" aria-label="Meta de água por dia">${[...new Set([1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, state.water.goal])].sort((a, b) => a - b).map((v) => opt(v, `${v} ml`, state.water.goal)).join('')}</select>`;
+C.waterGoal = (el) => { state.water.goal = Number(el.value); save(); toast('Meta de água atualizada'); rerender(); };
+A.waterGoalEdit = () => sheet('Meta de água', `<div class="form"><div class="toggle-row"><span><b>Quanto beber por dia</b></span>${waterSelect()}</div><button class="btn primary block" data-act="closeSheet">Pronto</button></div>`);
+C.dashToggle = (el) => { state.settings.dash[Number(el.dataset.i)].on = el.checked; save(); if (ui.homeOpen === 'cards') rerender(); };
 S.dash = () => state.settings.dash;
 C.homeFlag = (el) => { state.settings.home[el.dataset.k] = el.checked; save(); };
 A.homeSquare = (el) => { state.settings.home.square2 = el.dataset.k; save(); rerender(); toast(el.dataset.k === 'nenhum' ? 'Hábitos agora ocupa a largura toda' : `Quadrado: ${SQUARE_NAMES[el.dataset.k]}`); };
 C.homePhrase = (el) => { state.settings.home.phrase = el.value; save(); toast('Frases salvas'); };
 A.homeLayout = (el) => { state.settings.home.cardsLayout = el.dataset.k; save(); rerender(); };
-C.cardToggle = (el) => { state.settings.home.cards[Number(el.dataset.i)].on = el.checked; save(); };
+C.cardToggle = (el) => { state.settings.home.cards[Number(el.dataset.i)].on = el.checked; save(); rerender(); };
 S.cards = () => state.settings.home.cards;
 A.homeReset = () => confirmSheet('Voltar ao padrão?', 'A tela inicial volta a ter os blocos e cards originais.', 'Voltar ao padrão', () => {
   state.settings.home = defaultHome();
@@ -303,12 +273,18 @@ A.exEdit = (el) => {
 
 /* ---------- Perfil e backup ---------- */
 function renderConfig() {
-  return `${pageHead('Backup', '#/mais')}
+  return `${pageHead('Backup e conta', '#/mais')}
+  ${syncCard()}
+  ${authEnabled() && isLoggedIn() ? `<section class="card menu account">
+    <div class="menu-item"><span class="t-icon bg-soft-violet">👤</span><div class="grow"><b>Minha conta</b><small>${esc(currentUser()?.email || '')}</small></div></div>
+    <div class="row gap"><button class="btn ghost grow" data-act="pwChange">Trocar senha</button><button class="btn danger-ghost grow" data-act="logoutAsk">Sair</button></div>
+  </section>` : ''}
   <section class="card"><h2>Backup</h2>
-    <p class="small muted">Os dados ficam salvos no seu iPhone. Faça um backup de vez em quando (ex.: salve no app Arquivos ou no iCloud) para não perder nada se trocar de celular.</p>
+    <p class="small muted">Uma cópia de tudo, para guardar no app Arquivos ou no iCloud.</p>
     <button class="btn primary block" data-act="exportData">⬇︎ Salvar backup</button>
     <label class="btn ghost block file-btn">⬆︎ Restaurar backup<input type="file" accept="application/json,.json" data-change="importData" hidden></label>
   </section>
+  ${isInstalled() ? '' : `<section class="card menu">${item('#/instalar', '📲', 'Instalar no iPhone', 'Coloque o app na tela de início', 'violet')}</section>`}
   <section class="card"><h2>Zona de perigo</h2>
     <button class="btn danger-ghost block" data-act="resetAll">Apagar tudo e recomeçar</button></section>`;
 }
@@ -340,9 +316,8 @@ A.resetAll = () => confirmSheet('Apagar tudo?', 'Todas as tarefas, registros, li
 
 /* ---------- Instalar ---------- */
 function renderInstall() {
-  const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  return `${pageHead('Instalar no iPhone', '#/mais')}
-  ${standalone ? '<section class="card done-card"><h2>✅ Já instalado!</h2><p>Você está usando o app pela tela de início.</p></section>' : ''}
+  return `${pageHead('Instalar no iPhone', '#/config')}
+  ${isInstalled() ? '<section class="card done-card"><h2>✅ Já instalado!</h2><p>Você está usando o app pela tela de início.</p></section>' : ''}
   <section class="card"><ol class="install">
     <li><b>Abra este endereço no Safari</b><small>(precisa ser o Safari no iPhone)</small></li>
     <li><b>Toque em Compartilhar</b> <span class="kbd">⬆︎</span><small>o quadrado com a seta, na barra de baixo</small></li>

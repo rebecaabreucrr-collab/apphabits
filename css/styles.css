@@ -1039,3 +1039,12 @@ fieldset.rev:has(input[name=inc]:not(:checked)) { opacity: .55; }
 .iv-detail h4 { margin: 14px 0 0; } .iv-detail .mini-list li { flex-direction: row !important; align-items: center !important; padding-right: 0 !important; } .iv-detail .mini-list li > .icon-btn { position: static !important; }
 .iv-lots summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 @media (min-width: 900px) { .iv-items { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; } .iv-items .card { margin: 0; } }
+
+/* ===== Mais (enxuta) e Tela Hoje ===== */
+.more-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.more-grid a { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); color: var(--text); text-align: center; min-width: 0; }
+.more-grid b { font-size: 13px; line-height: 1.2; } .more-grid a:active { transform: scale(.98); }
+@media (min-width: 700px) { .more-grid { grid-template-columns: repeat(5, 1fr); } }
+.list.home-cfg > li { display: block; } .hc-row { display: flex; align-items: center; gap: 10px; } .hc-row .toggle-line { align-items: center; } .hc-row .link { flex: none; padding: 8px 0 8px 8px; }
+.hc-opts { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; } .hc-opts .chips { margin-top: 8px; } .hc-opts .toggle-line small { display: block; }
+.water-goal { font-size: inherit; padding: 0; }
