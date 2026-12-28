@@ -1069,3 +1069,5 @@ fieldset.rev:has(input[name=inc]:not(:checked)) { opacity: .55; }
 .cover-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; } .cover-row [hidden] { display: none; }
 .cover-sw { display: block; width: 44px; height: 28px; border-radius: 9px; } .color-row button.sel .cover-sw { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (min-width: 900px) { .view[data-route="metas"] { max-width: 1240px; } .view[data-route="metas"] .chal-mini { max-width: 608px; } .kb-col { flex-basis: 278px; } }
+.iv-two { display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px; margin: 0 0 12px; } .iv-two .btn { padding: 0 10px; font-size: 15px; }
+@media (min-width: 900px) { .iv-two { grid-template-columns: 180px 260px; } }

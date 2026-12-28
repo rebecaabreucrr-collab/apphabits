@@ -8,7 +8,7 @@ Roda como **plugin do WordPress** (endereço `seusite/minha-rotina/`), que tamb�
 Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 
 - Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/serene-bardeen-0zh7iw`**.
-- Versão atual: app `APP_VERSION = 68` (`js/config.js`), cache do service worker `minharotina-v68` (`sw.js`), plugin **1.21.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- Versão atual: app `APP_VERSION = 69` (`js/config.js`), cache do service worker `minharotina-v69` (`sw.js`), plugin **1.21.1** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
 
 ## Como entregar uma mudança (sempre igual)
 1. Fazer a mudança e testar (veja "Testes").
