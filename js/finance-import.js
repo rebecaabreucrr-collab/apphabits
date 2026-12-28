@@ -2,7 +2,7 @@
 // Foto: Tesseract.js (reconhecimento de texto). PDF: PDF.js. Extrato: CSV e OFX.
 import { state } from './store.js';
 import { dateKey } from './utils.js';
-import { cats, ruleKey, ruleFor, isFixed, niceDesc, titleCase } from './finance.js';
+import { cats, ruleKey, ruleFor, isFixed, niceDesc, titleCase, findInst, addMonths } from './finance.js';
 
 const LIB = new URL('../lib/', import.meta.url).href;
 const loaded = {};
@@ -200,17 +200,18 @@ export function parseDocText(text) {
 }
 
 /* ---------------- extratos ---------------- */
-const stLine = (v, orig, date, note, raw) => ({ kind: v < 0 ? 'despesa' : 'receita', amount: Math.abs(v), desc: niceDesc(orig), orig: orig.replace(/\s+/g, ' ').trim().slice(0, 120), date, status: 'pago', due: '', note, raw });
+const instOf = (orig, v, card) => { const i = findInst(orig, card); return i ? { inst: { n: i.n, of: i.of, v } } : /\bparcelad[oa]\b|\bparcelamento\b/i.test(orig) ? { instAsk: true } : {}; };
+const stLine = (v, orig, date, note, raw) => ({ ...(v < 0 ? instOf(orig, Math.abs(v), note === 'fatura') : {}), kind: v < 0 ? 'despesa' : 'receita', amount: Math.abs(v), desc: niceDesc(orig), orig: orig.replace(/\s+/g, ' ').trim().slice(0, 120), date, status: 'pago', due: '', note, raw });
 
 export function parseOFX(text) {
-  const out = [];
+  const out = [], card = /<(CCSTMTRS|CREDITCARDMSGSRSV1)>/i.test(text);
   for (const b of String(text).split(/<STMTTRN>/i).slice(1)) {
     const tag = (n) => (b.match(new RegExp(`<${n}>([^<\\r\\n]*)`, 'i')) || [])[1]?.trim() || '';
     const v = toNumber(tag('TRNAMT').replace(',', '.').includes('.') ? tag('TRNAMT').replace(',', '.') : tag('TRNAMT'));
     const orig = tag('MEMO') || tag('NAME') || 'Movimentação';
     if (!v || /^saldo/i.test(orig)) continue;
     const d = tag('DTPOSTED'); const date = /^\d{8}/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : dateKey();
-    out.push(stLine(v, orig, date, 'extrato', `${tag('MEMO')} ${tag('NAME')}`));
+    out.push(stLine(v, orig, date, card ? 'fatura' : 'extrato', `${tag('MEMO')} ${tag('NAME')}`));
   }
   return out;
 }
@@ -273,7 +274,11 @@ export function parseStatement(text) {
   const grouped = /total de (entradas|saidas)/.test(all);
   const hasSigns = lines.some((l) => signedIn(l).some((x) => x.v < 0));
   const out = []; let owner = '', day = null, sect = 0, prev = '';
-  for (const line of lines) {
+  for (const full of lines) {
+    // a parcela "03/10" não pode ser confundida com data
+    let ins = findInst(full.replace(/^\s*\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\s/, (m) => m.replace(/./g, ' ')), isCard) && findInst(full, isCard);
+    if (ins && !lineDate(ins.rest) && !day && lineDate(full)) ins = null;
+    const line = ins ? ins.rest : full;
     const n = norm(line), vals = signedIn(line), own = lineDate(line);
     // extrato agrupado por dia: a data e "Total de entradas/saídas" vêm no título
     if (own && (/total de (entradas|saidas)|saldo do dia/.test(n) || (!vals.length && stripLine(line).length < 4))) { day = own; if (!/total de/.test(n)) sect = 0; }
@@ -283,14 +288,15 @@ export function parseStatement(text) {
     if (!vals.length || !date) {
       // cabeçalho de seção (ex.: "REBECA ABREU - final 1234") vale para as linhas de baixo
       if (!vals.length && nameRe.some((re) => re.test(n))) owner = line;
-      if (!vals.length) prev = TYPE_RE.test(n) ? line : '';
+      if (!vals.length) prev = !isCard && TYPE_RE.test(n) ? line : '';
       continue;
     }
-    if (/\bsaldo\b|\btotal\b|vencimento|\blimite\b|pagamento minimo|valor minimo|\bjuros\b|encargos|cotacao|iof previsto/.test(n)) continue;
+    if (/\bsaldo\b|\btotal\b|vencimento|\blimite\b|pagamento minimo|valor minimo|\bjuros\b|encargos|cotacao|iof previsto/.test(n.replace(/(sem|s\/)\s*juros/g, ''))) continue;
     let { v, signed } = vals[saldoCol && vals.length > 1 ? vals.length - 2 : vals.length - 1];
     // texto comprido quebra em duas linhas: o começo ("Transferência recebida…") fica na de cima
     let label = stripLine(line); if (prev && !TYPE_RE.test(norm(label))) label = `${prev} ${label}`.trim();
     prev = ''; if (label.length < 2) label = 'Movimentação';
+    if (ins) label += ` Parcela ${ins.n}/${ins.of}`;
     if (isCard) v = v < 0 || /estorno|credito de|pagamento recebido/.test(n) ? Math.abs(v) : -Math.abs(v);
     else if (!signed) {
       if (grouped && sect) v = sect * Math.abs(v);
@@ -319,6 +325,19 @@ export function applyNames(entries) {
   });
 }
 
+/* ---------------- parcelas ---------------- */
+/** tira a "próxima parcela" que a fatura só avisa e, se o banco repete a data da compra, põe a parcela no mês certo */
+export function fixInstallments(entries) {
+  const k = (e) => `${ruleKey(e.orig)}|${e.inst.of}|${e.date}`;
+  const list = entries.filter((e) => !(e.inst && entries.some((f) => f !== e && f.inst && f.inst.n < e.inst.n && k(f) === k(e) && Math.abs(f.inst.v - e.inst.v) <= 1)));
+  const ref = list.reduce((a, e) => (e.date > a ? e.date : a), '');
+  const old = (e) => e.inst?.n > 1 && (new Date(ref) - new Date(e.date)) / 86400000 > 31;
+  if (list.some(old)) for (const e of list) if (e.inst?.n > 1) {
+    e.note = `${e.note} · compra em ${e.date.split('-').reverse().join('/')}`; e.date = addMonths(e.date, e.inst.n - 1);
+  }
+  return list;
+}
+
 /* ---------------- o que já está no app ---------------- */
 /** guardar e resgatar não é gasto nem ganho: fica na aba Poupança */
 const INVEST_RE = /aplicacao (rdb|cdb|automatica|financeira|em |poup)|resgate (rdb|cdb|automatic|de |poup|fundo)|dinheiro (guardado|retirado)|(guardad|reservad)o na caixinha|tesouro direto|aplic\.? ?aut/;
@@ -328,15 +347,24 @@ export function matchExisting(entries) {
   const used = new Set();
   const take = (fn) => { const f = state.finance.entries.find((q) => !used.has(q.id) && fn(q)); if (f) used.add(f.id); return f; };
   const st = entries.filter((e) => e.orig).map((e) => { e.bank = bankId(e); return e; });
+  // parcela que já foi lançada quando apareceu a primeira: marca como paga em vez de repetir
+  const inst = (e, q, tol) => q.inst && q.inst.n === e.inst.n && q.inst.of === e.inst.of && Math.abs(q.inst.v - e.inst.v) <= tol;
+  for (const e of st) if (e.inst) {
+    const q = take((x) => inst(e, x, 1) && x.inst.key === ruleKey(e.orig)) || take((x) => inst(e, x, 0.1) && x.status === 'pendente');
+    if (!q) continue;
+    if (q.status === 'pendente') { e.pays = q.id; e.desc = q.desc; e.cat = q.cat; if (q.amount !== q.inst.v) e.amount = q.amount; } else e.dup = true;
+  }
+  const other = (e, q) => e.inst && q.inst && !inst(e, q, 1);
   // primeiro o mesmo texto do banco; depois mesmo dia e valor (lançado à mão ou vindo de outro formato de arquivo)
-  for (const e of st) if (take((q) => q.bank === e.bank)) e.dup = true;
-  for (const e of st) if (!e.dup && take((q) => (q.bank ? q.bank.startsWith(`${e.date}|${e.kind}|${e.amount}|`) : q.kind === e.kind && q.status !== 'pendente' && q.date === e.date && q.amount === e.amount))) e.dup = true;
+  for (const e of st) if (!e.dup && !e.pays && take((q) => q.bank === e.bank && !other(e, q))) e.dup = true;
+  for (const e of st) if (!e.dup && !e.pays && take((q) => !other(e, q) && (q.bank ? q.bank.startsWith(`${e.date}|${e.kind}|${e.amount}|`) : q.kind === e.kind && q.status !== 'pendente' && q.date === e.date && q.amount === e.amount))) e.dup = true;
   for (const e of st) {
     if (e.dup) { e.include = false; continue; }
+    if (e.pays) continue;
     if (INVEST_RE.test(norm(e.orig))) { e.invest = true; e.include = false; continue; }
     // pagar a fatura do cartão não é receita
     if (e.note === 'fatura' && e.kind === 'receita' && /pagamento/.test(norm(e.orig))) { e.cardPay = true; e.include = false; continue; }
-    const p = take((q) => q.kind === e.kind && q.status === 'pendente' && q.amount === e.amount && near(q.due || q.date, e.date) <= 10);
+    const p = take((q) => q.kind === e.kind && q.status === 'pendente' && !other(e, q) && q.amount === e.amount && near(q.due || q.date, e.date) <= 10);
     if (p) { e.pays = p.id; e.desc = p.desc; e.cat = p.cat; e.wasFixed = isFixed(p); }
   }
   return entries;
@@ -365,7 +393,7 @@ export async function readFinanceFile(file, progress, password = '') {
   }
   progress?.('Pronto!', 1);
   // em extrato (várias linhas) cada lançamento olha só a própria descrição
-  entries = applyNames(entries);
+  entries = applyNames(fixInstallments(entries));
   entries = entries.map((e) => {
     const r = e.orig && ruleFor(e); // do jeito que você ensinou da última vez
     return r ? { ...e, desc: r.desc, cat: r.cat, known: true } : { ...e, cat: guessCat(e.desc, e.kind, entries.length === 1 && !e.orig ? text : '') };

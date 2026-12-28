@@ -58,6 +58,44 @@ export function skipFixed(e) {
   save();
 }
 
+/* Parcelada = um lançamento por parcela, ligados por inst.id. inst = { id, n, of, v (valor no extrato), key (nome no extrato) } */
+export const addMonths = (d, n) => dueIn(shiftMonth(ym(d), n), Number(d.slice(8)));
+const sameInst = (q, i) => q.inst && q.inst.of === i.of && q.inst.key === i.key && Math.abs(q.inst.v - i.v) <= 1;
+/** liga o lançamento à parcela n de "of" e lança as próximas; não repete as que já existem. Devolve quantas lançou */
+export function makeInstallments(e, { n, of, v }, used = new Set()) {
+  const inst = { id: uid(), n, of, v: v || e.amount, key: ruleKey(e.orig || e.desc) };
+  const from = e.due || e.date, news = [], has = {};
+  for (let i = n + 1; i <= of; i++) {
+    has[i] = F().entries.find((q) => q !== e && !used.has(q.id) && q.inst?.n === i && sameInst(q, inst));
+    if (has[i]) { used.add(has[i].id); inst.id = has[i].inst.id; }
+  }
+  for (let i = n + 1; i <= of; i++) if (!has[i]) {
+    const due = addMonths(from, i - n), past = ym(due) < thisMonth(); // de meses que já passaram: conta como paga
+    news.push({ id: uid(), kind: e.kind, amount: e.amount, date: due, due: past ? '' : due, desc: e.desc, cat: e.cat, status: past ? 'pago' : 'pendente', note: '', src: 'parcela', inst: { ...inst, n: i } });
+  }
+  e.inst = inst;
+  F().entries.push(...news); for (const q of news) used.add(q.id);
+  save();
+  return news.length;
+}
+const nextInst = (e) => F().entries.filter((q) => e.inst && q !== e && q.inst?.id === e.inst.id && q.inst.n > e.inst.n && q.status === 'pendente');
+export function updateInstallments(e) { for (const q of nextInst(e)) Object.assign(q, { desc: e.desc, amount: e.amount, cat: e.cat }); save(); }
+export function dropInstallments(e) { const gone = new Set(nextInst(e)); F().entries = F().entries.filter((q) => !gone.has(q)); save(); }
+
+/** acha a parcela no texto do banco: "Parcela 3/10", "PARC 03 de 10", "em 10x" e, na fatura, "LOJA 03/10" */
+const PARC = /[-–(]?\s*\bparc(?:ela(?:s|mento|d[oa])?|\.)?\s*:?\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\b(?:\s*(?:sem|s\/)\s*juros)?\s*\)?/i;
+const TIMES = /[-–(]?\s*\b(?:(?:parc\w*|compra)\s+(?:em\s+)?(\d{1,2})\s*x\b|(\d{1,2})\s*x\s+(?:de\b|s\/|sem\b))(?:\s*(?:sem|s\/)\s*juros)?\s*\)?/i;
+const BARE = /(?<=[a-zà-ú*.)][\s(]*)\(?(\d{1,2})\/(\d{1,2})(?![/\d])\)?/i;
+export function findInst(text, card = false) {
+  const good = (n, of) => n >= 1 && of >= 2 && of <= 72 && n <= of;
+  for (const [re, f] of [[PARC, (m) => [+m[1], +m[2]]], [TIMES, (m) => [1, +(m[1] || m[2])]], ...(card ? [[BARE, (m) => [+m[1], +m[2]]]] : [])]) {
+    const m = String(text).match(re); if (!m) continue;
+    const [n, of] = f(m);
+    if (good(n, of)) return { n, of, rest: text.replace(m[0], ' ').replace(/\s+/g, ' ').trim() };
+  }
+  return null;
+}
+
 /** cria os lançamentos das despesas fixas do mês (uma vez por mês) */
 export function ensureBills(month) {
   let changed = false;
@@ -98,7 +136,8 @@ export const titleCase = (s) => s.toLowerCase().replace(/(^|\s)\S/g, (m) => m.to
 const HEAD = /^(?:(?:transfer[eê]ncia|pix|ted|doc)(?:\s+(?:enviad[oa]|recebid[oa]|transf|pel[oa]|via|de|por|pix|ted|doc))*|compra\s+(?:no|com|de|em)?\s*(?:cart[aã]o\s*(?:de)?\s*)?(?:d[eé]bito|cr[eé]dito)(?:\s+via\s+\w+)?|pagamento\s+de\s+boleto(?:\s+efetuado)?|pagamento\s+efetuado|boleto\s+pago|pay|pag\*)(?=[\s:–-]|$)\s*[-–:]*\s*/i;
 /** separa "Transferência enviada pelo Pix - FULANA - •••.123 - BANCO" em tipo e nome */
 function splitBank(orig) {
-  const t = String(orig || '').replace(/\s+/g, ' ').trim(), h = (t.match(HEAD) || [''])[0];
+  const clean = String(orig || '').replace(PARC, ' ').replace(TIMES, ' ').replace(/(\S)\s*[-–(]?\s*\bparcelad[oa]\)?\s*$/i, '$1').replace(/\s*\(?[a-z]?\d{1,2}\/\d{1,2}\)?\s*$/i, '').replace(/\s+/g, ' ').trim();
+  const t = clean || String(orig || ''), h = (t.match(HEAD) || [''])[0];
   const who = t.slice(h.length).split(/\s[-–](?:\s|$)|\s•|\s\d{2,3}\.\d{3}/)[0].trim();
   return /[a-zà-ú]{3}/i.test(who) ? { h, who } : { h: '', who: t };
 }

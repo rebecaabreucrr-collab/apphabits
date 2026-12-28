@@ -2,7 +2,7 @@
 import { state, save } from './store.js';
 import { esc, dateKey, uid, fmtShort } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, empty, opt, bar, confirmSheet, choiceSheet } from './ui.js';
-import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed, learn, canLearn, ruleKey } from './finance.js';
+import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed, learn, canLearn, ruleKey, makeInstallments, updateInstallments, dropInstallments, addMonths } from './finance.js';
 import { goalProgress } from './view-goals.js';
 import { tabInvest, investCard } from './view-invest.js';
 import { COLORS } from './defaults.js';
@@ -71,22 +71,32 @@ function passwordSheet(f, msg) {
 const catOptions = (sel, kind) => ['despesa', 'receita'].filter((k) => !kind || k === kind).map((k) =>
   `<optgroup label="${k === 'despesa' ? 'Despesas' : 'Receitas'}">${cats(k).map((c) => opt(c.id, c.name, sel)).join('')}</optgroup>`).join('');
 
+/** "Lança mais 7 parcelas de R$ 50,00, de janeiro a julho de 2027" */
+function instText(n, of, amount, from) {
+  if (!(of >= 2 && n >= 1 && n <= of)) return 'Preencha qual é a parcela e o total. Ex.: 3 de 10.';
+  const k = of - n; if (!k) return 'É a última parcela.';
+  const a = monthLabel(addMonths(from, 1).slice(0, 7)).toLowerCase(), b = monthLabel(addMonths(from, k).slice(0, 7)).toLowerCase();
+  return `Lança também ${k > 1 ? `as próximas ${k} parcelas` : 'a próxima parcela'}${amount ? ` de ${money(amount)}` : ''}, ${k > 1 ? `de ${a} a ${b}` : `em ${a}`}.`;
+}
+const instOk = (i) => !!i && i.of >= 2 && i.of <= 72 && i.n >= 1 && i.n <= i.of;
+
 /** conferir o que foi lido: lista enxuta; tocar numa linha abre para mudar do seu jeito */
 function reviewSheet(list, text = '') {
-  list.forEach((x) => { x.include = x.include !== false; x.base = { desc: x.desc, cat: x.cat }; x.always = !!x.orig && canLearn(x.orig); x.fix = false; });
+  list.forEach((x) => { x.include = x.include !== false; x.base = { desc: x.desc, cat: x.cat }; x.always = !!x.orig && canLearn(x.orig); x.fix = false; x.par = x.kind === 'despesa' && !!(x.inst || x.instAsk); x.inst ||= { n: 1, of: 0, v: x.amount }; });
   let open = list.length === 1 ? 0 : -1;
   const same = (x) => list.filter((q) => q !== x && q.kind === x.kind && q.orig && ruleKey(q.orig) === ruleKey(x.orig) && !q.touched && !q.dup && !q.pays);
-  const tags = (x) => [x.dup && ['já lançado', 'outro'], x.pays && [`paga: ${x.desc}`, 'meu'], x.invest && ['guardado, não é gasto', 'outro'], x.cardPay && ['pagamento da fatura', 'outro'], x.who === 'metade' && ['sua metade', 'metade'], x.who === 'outro' && [`só ${NM().partner}`, 'outro'], x.who === 'sem' && ['sem seu nome', 'outro'], (x.known || x.touched) && ['do seu jeito', 'meu'], x.fix && ['fixa', 'metade']]
+  const tags = (x) => [x.dup && ['já lançado', 'outro'], x.pays && [`paga: ${x.desc}`, 'meu'], x.invest && ['guardado, não é gasto', 'outro'], x.cardPay && ['pagamento da fatura', 'outro'], x.who === 'metade' && ['sua metade', 'metade'], x.who === 'outro' && [`só ${NM().partner}`, 'outro'], x.who === 'sem' && ['sem seu nome', 'outro'], (x.known || x.touched) && ['do seu jeito', 'meu'], x.fix && ['fixa', 'metade'], x.par && (instOk(x.inst) ? [`parcela ${x.inst.n}/${x.inst.of}`, 'metade'] : ['parcelado: toque para completar', 'metade'])]
     .filter(Boolean).map(([l, c]) => `<span class="who who-${c}">${esc(l)}</span>`).join('');
   const editor = (x, i) => `<div class="rv-edit form" data-i="${i}">
     ${x.orig ? `<small class="muted">No extrato: ${esc(x.orig)}</small>` : ''}
     ${x.total ? `<small class="muted">Total ${money(x.total)} · entra a sua metade</small>` : ''}
     <label class="field"><span>Nome</span><input data-f="desc" value="${esc(x.desc || '')}"></label>
     <div class="row gap"><label class="field grow"><span>Categoria</span><select data-f="cat">${catOptions(x.cat, x.kind)}</select></label>
-      <label class="field grow"><span>Valor (R$)</span><input data-f="amount" inputmode="decimal" value="${esc(x.amount.toFixed(2).replace('.', ','))}"></label></div>
+      <label class="field grow"><span>${x.par ? 'Valor da parcela' : 'Valor (R$)'}</span><input data-f="amount" inputmode="decimal" value="${esc(x.amount.toFixed(2).replace('.', ','))}"></label></div>
     <div class="row gap"><label class="field grow"><span>Tipo</span><select data-f="kind">${opt('despesa', 'Despesa', x.kind)}${opt('receita', 'Receita', x.kind)}</select></label>
       <label class="field grow"><span>Data</span><input type="date" data-f="date" value="${esc(x.date || dateKey())}"></label></div>
-    ${x.kind === 'despesa' && !x.pays ? `<label class="field"><span>Essa despesa é</span><select data-f="fix">${opt('', 'Variável', x.fix ? '1' : '')}${opt('1', 'Fixa (repete todo mês)', x.fix ? '1' : '')}</select></label>` : ''}
+    ${x.kind === 'despesa' && !x.pays ? `<label class="field"><span>Essa despesa é</span><select data-f="fix">${[['', 'Variável'], ['1', 'Fixa (repete todo mês)'], ['p', 'Parcelada']].map(([v, l]) => opt(v, l, x.par ? 'p' : x.fix ? '1' : '')).join('')}</select></label>
+      ${x.par ? `<div class="row gap"><label class="field grow"><span>Parcela número</span><input data-f="pn" inputmode="numeric" value="${x.inst.n || ''}"></label><label class="field grow"><span>De quantas</span><input data-f="pof" inputmode="numeric" value="${x.inst.of || ''}" placeholder="Ex.: 10"></label></div><small class="muted par-help">${instText(x.inst.n, x.inst.of, x.amount, x.date)}</small>` : ''}` : ''}
     ${x.orig ? '' : `<div class="row gap"><label class="field grow"><span>Situação</span><select data-f="status">${opt('pago', x.kind === 'receita' ? 'Recebido' : 'Pago', x.status)}${opt('pendente', x.kind === 'receita' ? 'A receber' : 'A pagar', x.status)}</select></label>
       ${x.status === 'pendente' ? `<label class="field grow"><span>Vencimento</span><input type="date" data-f="due" value="${esc(x.due || '')}"></label>` : ''}</div>`}
     ${x.orig && canLearn(x.orig) && !x.pays ? `<label class="toggle-line"><input type="checkbox" data-f="always" ${x.always ? 'checked' : ''}><span>Usar sempre assim${same(x).length ? ` (tem mais ${same(x).length} igual${same(x).length > 1 ? 'is' : ''} aqui)` : ' nos próximos extratos'}</span></label>` : ''}
@@ -134,10 +144,12 @@ function reviewSheet(list, text = '') {
         const x = list[Number(t.closest('[data-i]').dataset.i)];
         if (k === 'amount') { x.amount = parseMoney(t.value) || x.amount; x.halved = 0; }
         else if (k === 'always') x.always = t.checked;
-        else if (k === 'fix') x.fix = !!t.value;
+        else if (k === 'fix') { x.fix = t.value === '1'; x.par = t.value === 'p'; }
+        else if (k === 'pn') x.inst.n = parseInt(t.value, 10) || 0;
+        else if (k === 'pof') x.inst.of = parseInt(t.value, 10) || 0;
         else if (k === 'desc') x.desc = t.value.trim() || x.base.desc;
         else x[k] = t.value;
-        if (k === 'kind') { x.cat = cats(x.kind).slice(-1)[0]?.id; x.fix = false; }
+        if (k === 'kind') { x.cat = cats(x.kind).slice(-1)[0]?.id; x.fix = false; x.par = false; }
         if (['desc', 'cat', 'kind'].includes(k)) x.touched = true;
         if (['desc', 'cat', 'always'].includes(k) && x.touched) spread(x);
         // redesenha depois do toque, para não engolir o clique no botão seguinte
@@ -149,13 +161,16 @@ function reviewSheet(list, text = '') {
     onSubmit: () => {
       const on = list.filter((x) => x.include && x.amount);
       if (!on.length) { toast('Marque pelo menos um lançamento'); return false; }
+      const bad = on.find((x) => x.par && !x.pays && !instOk(x.inst));
+      if (bad) { toast(`Complete a parcela de "${bad.desc}" ou mude para Variável`); return false; }
       for (const x of list) if (x.touched && x.always && !x.pays) learn(x);
-      const saved = [];
+      const saved = [], used = new Set(); let more = 0;
+      const parc = (e, x) => { if (x.par && e.kind === 'despesa') more += makeInstallments(e, x.inst, used); };
       for (const x of on) {
         const p = x.pays && F().entries.find((q) => q.id === x.pays);
-        if (p) { Object.assign(p, { status: 'pago', date: x.date, amount: x.amount, desc: x.desc, cat: x.cat, orig: x.orig, bank: x.bank }); saved.push(p); continue; }
+        if (p) { Object.assign(p, { status: 'pago', date: x.date, amount: x.amount, desc: x.desc, cat: x.cat, orig: x.orig, bank: x.bank }); saved.push(p); if (!p.inst && !p.billId) parc(p, x); continue; }
         const [e] = addEntries([x], 'leitura'); if (!e) continue;
-        if (x.fix && e.kind === 'despesa') makeFixed(e);
+        if (x.fix && e.kind === 'despesa') makeFixed(e); else parc(e, x);
         saved.push(e);
       }
       save();
@@ -163,7 +178,7 @@ function reviewSheet(list, text = '') {
       const count = {}; for (const e of saved) count[entryMonth(e)] = (count[entryMonth(e)] || 0) + 1;
       if (saved.length && !count[ui.finMonth || thisMonth()]) ui.finMonth = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
       ui.finTab = 'lanc';
-      toast(`${saved.length} lançamento${saved.length > 1 ? 's' : ''} salvo${saved.length > 1 ? 's' : ''} 💜`);
+      toast(`${saved.length} lançamento${saved.length > 1 ? 's' : ''} salvo${saved.length > 1 ? 's' : ''}${more ? ` e mais ${more} parcela${more > 1 ? 's' : ''} nos outros meses` : ''} 💜`);
       checkLimits(saved);
     },
   });
@@ -189,16 +204,19 @@ function entrySheet(e, kind = 'despesa', readText = '') {
     ${readText ? `<details class="read-text"><summary>Ver o texto que o app leu</summary><pre>${esc(readText.slice(0, 4000))}</pre></details>` : ''}
     <div class="seg">${['despesa', 'receita'].map((k) => `<label><input type="radio" name="kind" value="${k}" ${x.kind === k ? 'checked' : ''}><span>${k === 'despesa' ? '➖ Despesa' : '➕ Receita'}</span></label>`).join('')}</div>
     <div class="field" id="fix-field"><span>Essa despesa é</span><div class="seg fix-seg">
-      <label><input type="radio" name="fix" value="nao" ${isNew || !isFixed(x) ? 'checked' : ''}><span>Variável</span></label>
-      <label><input type="radio" name="fix" value="sim" ${!isNew && isFixed(x) ? 'checked' : ''}><span>Fixa</span></label></div>
+      <label><input type="radio" name="fix" value="nao" ${isNew || (!isFixed(x) && !x.inst) ? 'checked' : ''}><span>Variável</span></label>
+      <label><input type="radio" name="fix" value="sim" ${!isNew && isFixed(x) ? 'checked' : ''}><span>Fixa</span></label>
+      <label><input type="radio" name="fix" value="parc" ${!isNew && x.inst ? 'checked' : ''}><span>Parcelada</span></label></div>
+      <div class="row gap" id="parc-field"><label class="field grow"><span>Parcela número</span><input name="pn" inputmode="numeric" value="${x.inst?.n || 1}"></label><label class="field grow"><span>De quantas</span><input name="pof" inputmode="numeric" value="${x.inst?.of || ''}" placeholder="Ex.: 10"></label></div>
       <small id="fix-help"></small></div>
-    <label class="field"><span>Valor (R$)</span><input name="amount" inputmode="decimal" required value="${x.amount ? esc(String(x.amount).replace('.', ',')) : ''}" placeholder="0,00"></label>
+    <label class="field"><span id="amt-label">Valor (R$)</span><input name="amount" inputmode="decimal" required value="${x.amount ? esc(String(x.amount).replace('.', ',')) : ''}" placeholder="0,00"></label>
     <label class="field"><span>Descrição</span><input name="desc" value="${esc(x.desc)}" placeholder="Ex.: Mercado do mês"></label>
     <div class="row gap"><label class="field grow"><span>Data</span><input type="date" name="date" value="${x.date}"></label>
       <label class="field grow"><span>Categoria</span><select name="cat">${catOptions(x.cat)}</select></label></div>
     <div class="row gap"><label class="field grow"><span>Situação</span><select name="status">${opt('pago', 'Pago / recebido', x.status)}${opt('pendente', 'A pagar / a receber', x.status)}</select></label>
       <label class="field grow" id="due-field"><span>Vencimento</span><input type="date" name="due" value="${x.due || ''}"></label></div>
     ${!isNew && isFixed(x) && billOf(x) ? '<label class="toggle-line" id="next-field"><input type="checkbox" name="next" checked><span>Mudar também nos próximos meses</span></label>' : ''}
+    ${!isNew && x.inst && x.inst.n < x.inst.of ? '<label class="toggle-line" id="next-parc"><input type="checkbox" name="nextp" checked><span>Mudar também nas próximas parcelas</span></label>' : ''}
     <label class="field"><span>Observação</span><input name="note" value="${esc(x.note || '')}"></label>
     ${!isNew && x.orig ? `<small class="muted">No extrato: ${esc(x.orig)}</small>${canLearn(x.orig) ? '<label class="toggle-line"><input type="checkbox" name="always" checked><span>Usar esse nome e categoria nos próximos extratos</span></label>' : ''}` : ''}
     <button class="btn primary block">${isNew ? 'Lançar' : 'Salvar'}</button>
@@ -208,11 +226,14 @@ function entrySheet(e, kind = 'despesa', readText = '') {
       const sync = () => {
         const desp = form.elements.kind.value === 'despesa', fix = desp && form.elements.fix.value === 'sim';
         g('#fix-field').hidden = !desp;
-        g('#fix-help').textContent = fix ? 'Repete sozinha todo mês. Ex.: aluguel, internet, academia.' : 'Só desta vez. Ex.: mercado, farmácia, passeio.';
+        const parc = desp && form.elements.fix.value === 'parc', el = form.elements;
+        g('#parc-field').hidden = !parc; g('#amt-label').textContent = parc ? 'Valor de cada parcela (R$)' : 'Valor (R$)';
+        if (g('#next-parc')) g('#next-parc').hidden = !parc;
+        g('#fix-help').textContent = parc ? instText(parseInt(el.pn.value, 10), parseInt(el.pof.value, 10), parseMoney(el.amount.value), (el.status.value === 'pendente' && el.due.value) || el.date.value || dateKey()) : fix ? 'Repete sozinha todo mês. Ex.: aluguel, internet, academia.' : 'Só desta vez. Ex.: mercado, farmácia, passeio.';
         g('#due-field').hidden = form.elements.status.value !== 'pendente';
         if (g('#next-field')) g('#next-field').hidden = !fix;
       };
-      form.addEventListener('change', sync); sync();
+      form.addEventListener('change', sync); form.addEventListener('input', sync); sync();
       g('#del-fin')?.addEventListener('click', () => deleteEntry(e));
     },
     onSubmit: (fd) => {
@@ -224,23 +245,33 @@ function entrySheet(e, kind = 'despesa', readText = '') {
       const data = { kind: k, amount, desc: fd.get('desc').trim() || cat(c).name, date: fd.get('date') || dateKey(), cat: c, status,
         due: status === 'pendente' ? fd.get('due') || fd.get('date') : '', note: fd.get('note').trim() };
       const fix = k === 'despesa' && fd.get('fix') === 'sim';
+      const parc = k === 'despesa' && fd.get('fix') === 'parc' && { n: parseInt(fd.get('pn'), 10) || 0, of: parseInt(fd.get('pof'), 10) || 0 };
+      if (parc && !instOk(parc)) { toast('Coloque a parcela e o total. Ex.: 3 de 10'); return false; }
+      let more = 0;
       if (isNew) {
-        const [n] = addEntries([data]); if (fix) makeFixed(n);
+        const [n] = addEntries([data]); if (fix) makeFixed(n); if (parc) more = makeInstallments(n, parc);
         checkLimits([n]);
       } else {
         const was = isFixed(e);
         if (e.orig && fd.get('always') && (data.desc !== e.desc || data.cat !== e.cat)) learn({ ...e, ...data });
         if (was && !fix) { stopFixed(e); delete e.billId; delete e.billMonth; }
+        const had = e.inst, changed = had && (!parc || parc.n !== had.n || parc.of !== had.of);
+        if (changed) { dropInstallments(e); delete e.inst; }
         Object.assign(e, data);
-        if (fix && !was) makeFixed(e); else if (fix && fd.get('next')) updateFixed(e); else save();
+        if (parc && !e.inst) more = makeInstallments(e, parc); else if (parc && fd.get('nextp')) updateInstallments(e);
+        else if (fix && !was) makeFixed(e); else if (fix && fd.get('next')) updateFixed(e); else save();
         checkLimits([e]);
       }
-      toast(isNew ? (fix ? 'Lançado 💜 Vai repetir todo mês' : 'Lançado 💜') : 'Salvo');
+      toast(more ? `${isNew ? 'Lançado' : 'Salvo'} 💜 E mais ${more} parcela${more > 1 ? 's' : ''} nos outros meses` : isNew ? (fix ? 'Lançado 💜 Vai repetir todo mês' : 'Lançado 💜') : 'Salvo');
     },
   });
 }
 function deleteEntry(e) {
   const drop = () => { F().entries = F().entries.filter((q) => q !== e); save(); };
+  if (e.inst && F().entries.some((q) => q !== e && q.inst?.id === e.inst.id && q.inst.n > e.inst.n && q.status === 'pendente')) return choiceSheet('Excluir parcela?', `"${e.desc}" é a parcela ${e.inst.n} de ${e.inst.of}. Excluir quais?`, [
+    { label: 'Só esta', run: () => { drop(); toast('Parcela excluída'); } },
+    { label: 'Esta e as próximas', cls: 'danger', run: () => { dropInstallments(e); drop(); toast('Parcelas excluídas'); } },
+  ]);
   if (!isFixed(e) || !billOf(e)) return confirmSheet('Excluir lançamento?', `"${e.desc}" será apagado.`, 'Excluir', drop);
   choiceSheet('Excluir despesa fixa?', `"${e.desc}" se repete todo mês. Excluir de quando?`, [
     { label: 'Só deste mês', run: () => { skipFixed(e); toast('Excluída só deste mês'); } },
@@ -259,7 +290,7 @@ A.finPay = (el) => {
 function row(e, { pay = false, date = false } = {}) {
   const c = cat(e.cat); const late = isLate(e);
   return `<li class="fin-row" data-act="finEdit" data-id="${e.id}"><span class="t-icon bg-soft-${c.color || 'violet'}">${c.icon || '📦'}</span>
-    <div class="grow"><b>${esc(e.desc)}</b><small>${esc(c.name)}${isFixed(e) ? ' · <span class="fix-tag">Fixa</span>' : ''}${e.status === 'pendente' ? ` · <span class="${late ? 'late-txt' : ''}">${late ? 'venceu' : 'vence'} ${fmtShort(e.due)}</span>` : ''}${date ? ` · ${fmtShort(e.date)}` : ''}${e.src === 'leitura' || e.src === 'ia' ? ' · 📷' : ''}</small></div>
+    <div class="grow"><b>${esc(e.desc)}</b><small>${esc(c.name)}${isFixed(e) ? ' · <span class="fix-tag">Fixa</span>' : ''}${e.inst ? ` · <span class="fix-tag">Parcela ${e.inst.n}/${e.inst.of}</span>` : ''}${e.status === 'pendente' ? ` · <span class="${late ? 'late-txt' : ''}">${late ? 'venceu' : 'vence'} ${fmtShort(e.due)}</span>` : ''}${date ? ` · ${fmtShort(e.date)}` : ''}${e.src === 'leitura' || e.src === 'ia' ? ' · 📷' : ''}</small></div>
     <div class="fin-amt"><b class="${e.kind === 'receita' ? 'in' : ''}">${e.kind === 'receita' ? '+' : '−'} ${money(e.amount)}</b>
     ${pay && e.status === 'pendente' ? `<button class="btn small ghost pay-btn" data-act="finPay" data-id="${e.id}">✓ ${e.kind === 'receita' ? 'Recebi' : 'Paguei'}</button>` : ''}</div></li>`;
 }
@@ -363,7 +394,7 @@ function tabResumo(m) {
 }
 
 /* ---------------- movimentações ---------------- */
-const FILTERS = { todos: ['Todas', () => true], fixas: ['Fixas', isFixed], variaveis: ['Variáveis', (e) => e.kind === 'despesa' && !isFixed(e)],
+const FILTERS = { todos: ['Todas', () => true], fixas: ['Fixas', isFixed], variaveis: ['Variáveis', (e) => e.kind === 'despesa' && !isFixed(e) && !e.inst], parceladas: ['Parceladas', (e) => !!e.inst],
   receita: ['Receitas', (e) => e.kind === 'receita'], apagar: ['A pagar', (e) => e.kind === 'despesa' && e.status === 'pendente'] };
 function tabLanc(m) {
   const f = FILTERS[ui.finFilter] ? ui.finFilter : 'todos';
