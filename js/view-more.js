@@ -10,6 +10,7 @@ import { APP_VERSION } from './config.js';
 import { syncInfo, syncNow } from './sync.js';
 import { toMin } from './utils.js';
 import { trainDays } from './logic.js';
+import { S, dragHandle, trashBtn } from './drag.js';
 
 const item = (href, icon, title, sub, color = 'rose') => `<a class="menu-item" href="${href}"><span class="t-icon bg-soft-${color}">${icon}</span>
   <div class="grow"><b>${title}</b><small>${sub}</small></div><span class="t-go">›</span></a>`;
@@ -46,7 +47,7 @@ function renderMore() {
     ${item('#/agenda', '📅', 'Agenda', 'Compromissos e Google Agenda', 'sky')}
     ${item('#/metas', '🎯', 'Metas e desafio', 'Objetivos do mês e do ano, desafio de 20 dias', 'violet')}
     ${item('#/sono', '🌙', 'Sono', 'Horários, qualidade e meta de horas', 'sky')}
-    ${item('#/financas', '👛', 'Finanças', 'Receitas, despesas, contas, limites e leitura de fotos', 'violet')}
+    ${item('#/financas', '👛', 'Finanças', 'Visão geral, movimentações, orçamento e leitura de fotos', 'violet')}
     ${item('#/relatorio', '📊', 'Relatório', 'Semana, mês e ano, sequências e dias de pausa', 'pink')}
     ${item('#/ciclo', '🌸', 'Meu ciclo', 'Menstruação, período fértil e ovulação', 'pink')}
     ${item('#/estudo', '📚', 'Estudo', 'Cronômetro, matérias, onde parei e histórico', 'sky')}
@@ -126,14 +127,12 @@ function renderTabs() {
   const on = state.settings.tabs;
   const off = OPTIONAL_TABS.filter((id) => !on.some((t) => t.id === id));
   return `${pageHead('Abas do menu', '#/mais')}
-  <p class="sub">Escolha até 6 abas para a barra de baixo, mude a ordem e o nome. "Hoje" e "Mais" ficam sempre.</p>
-  <section class="card"><h2>Na barra</h2><ul class="mini-list tabs-edit">
+  <p class="sub">Escolha até 6 abas para a barra de baixo, mude o nome e arraste pelos pontinhos para mudar a ordem. "Hoje" e "Mais" ficam sempre.</p>
+  <section class="card"><h2>Na barra</h2><ul class="mini-list tabs-edit" data-sort="tabs">
     <li class="fixed"><span class="t-icon bg-soft-rose">${svg(TAB_DEFS.hoje.icon)}</span><div class="grow"><b>Hoje</b><small>fixa</small></div></li>
-    ${on.map((t, i) => `<li><span class="t-icon bg-soft-violet">${svg(TAB_DEFS[t.id].icon)}</span>
+    ${on.map((t, i) => `<li data-si>${dragHandle(t.label)}<span class="t-icon bg-soft-violet">${svg(TAB_DEFS[t.id].icon)}</span>
       <input class="tab-name grow" value="${esc(t.label)}" data-change="tabLabel" data-i="${i}" aria-label="Nome da aba">
-      <button class="icon-btn sm" data-act="tabMove" data-i="${i}" data-n="-1" aria-label="Subir">↑</button>
-      <button class="icon-btn sm" data-act="tabMove" data-i="${i}" data-n="1" aria-label="Descer">↓</button>
-      <button class="icon-btn sm" data-act="tabOff" data-i="${i}" aria-label="Tirar da barra">✕</button></li>`).join('')}
+      ${trashBtn('tabOff', `data-i="${i}"`, `Tirar ${t.label} da barra`)}</li>`).join('')}
     <li class="fixed"><span class="t-icon bg-soft-rose">${svg(TAB_DEFS.mais.icon)}</span><div class="grow"><b>Mais</b><small>fixa</small></div></li>
   </ul></section>
   ${off.length ? `<section class="card"><h2>Disponíveis</h2><ul class="mini-list">${off.map((id) => `<li><span class="t-icon bg-soft-sky">${svg(TAB_DEFS[id].icon)}</span>
@@ -145,7 +144,7 @@ A.tabOn = (el) => {
   state.settings.tabs.push({ id: el.dataset.id, label: TAB_DEFS[el.dataset.id].label }); save(); rerender();
 };
 A.tabOff = (el) => { state.settings.tabs.splice(Number(el.dataset.i), 1); save(); rerender(); };
-A.tabMove = (el) => { const l = state.settings.tabs; const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; save(); rerender(); };
+S.tabs = () => state.settings.tabs;
 C.tabLabel = (el) => { const t = state.settings.tabs[Number(el.dataset.i)]; t.label = el.value.trim().slice(0, 12) || TAB_DEFS[t.id].label; save(); rerender(); };
 A.tabsReset = () => { state.settings.tabs = ['desafio', 'leitura', 'cuidados'].map((id) => ({ id, label: TAB_DEFS[id].label })); save(); rerender(); };
 
@@ -159,9 +158,8 @@ function renderHomeCfg() {
   <p class="sub">Deixe a tela "Hoje" do seu jeito. Tudo muda na hora.</p>
 
   <h3 class="sec-title">Blocos e ordem</h3>
-  <ul class="list">${d.map((x, i) => `<li><label class="toggle-line grow"><input type="checkbox" data-change="dashToggle" data-i="${i}" ${x.on ? 'checked' : ''}><span><b>${DASH_NAMES[x.id]}</b></span></label>
-    <div class="reorder"><button class="icon-btn sm" data-act="dashMove" data-i="${i}" data-n="-1" aria-label="Subir">↑</button>
-    <button class="icon-btn sm" data-act="dashMove" data-i="${i}" data-n="1" aria-label="Descer">↓</button></div></li>`).join('')}</ul>
+  <p class="small muted">Arraste pelos pontinhos para mudar a ordem.</p>
+  <ul class="list" data-sort="dash">${d.map((x, i) => `<li data-si>${dragHandle(DASH_NAMES[x.id])}<label class="toggle-line grow"><input type="checkbox" data-change="dashToggle" data-i="${i}" ${x.on ? 'checked' : ''}><span><b>${DASH_NAMES[x.id]}</b></span></label></li>`).join('')}</ul>
 
   <h3 class="sec-title">Quadrado ao lado de Hábitos</h3>
   <section class="card"><p class="small muted">Em "Nenhum", o quadrado de Hábitos vira um retângulo ocupando a largura toda.</p><div class="chips">${Object.entries(SQUARE_NAMES).map(([k, l]) =>
@@ -178,9 +176,7 @@ function renderHomeCfg() {
   <h3 class="sec-title">Cards de resumo</h3>
   <section class="card">
     <div class="seg">${[['grid', 'Grade (2 colunas)'], ['lista', 'Lista']].map(([k, l]) => `<button class="${H.cardsLayout === k ? 'on' : ''}" data-act="homeLayout" data-k="${k}">${l}</button>`).join('')}</div>
-    <ul class="mini-list">${H.cards.map((c, i) => `<li class="row-li"><label class="toggle-line grow"><input type="checkbox" data-change="cardToggle" data-i="${i}" ${c.on ? 'checked' : ''}><span>${CARD_NAMES[c.id]}</span></label>
-      <button class="icon-btn sm" data-act="cardMove" data-i="${i}" data-n="-1" aria-label="Subir">↑</button>
-      <button class="icon-btn sm" data-act="cardMove" data-i="${i}" data-n="1" aria-label="Descer">↓</button></li>`).join('')}</ul>
+    <ul class="mini-list" data-sort="cards">${H.cards.map((c, i) => `<li class="row-li" data-si>${dragHandle(CARD_NAMES[c.id])}<label class="toggle-line grow"><input type="checkbox" data-change="cardToggle" data-i="${i}" ${c.on ? 'checked' : ''}><span>${CARD_NAMES[c.id]}</span></label></li>`).join('')}</ul>
   </section>
 
   <h3 class="sec-title">Rotina do dia</h3>
@@ -193,13 +189,13 @@ function renderHomeCfg() {
   <button class="btn ghost block" data-act="homeReset">Voltar ao padrão</button>`;
 }
 C.dashToggle = (el) => { state.settings.dash[Number(el.dataset.i)].on = el.checked; save(); };
-A.dashMove = (el) => { const l = state.settings.dash; const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; save(); rerender(); };
+S.dash = () => state.settings.dash;
 C.homeFlag = (el) => { state.settings.home[el.dataset.k] = el.checked; save(); };
 A.homeSquare = (el) => { state.settings.home.square2 = el.dataset.k; save(); rerender(); toast(el.dataset.k === 'nenhum' ? 'Hábitos agora ocupa a largura toda' : `Quadrado: ${SQUARE_NAMES[el.dataset.k]}`); };
 C.homePhrase = (el) => { state.settings.home.phrase = el.value; save(); toast('Frases salvas'); };
 A.homeLayout = (el) => { state.settings.home.cardsLayout = el.dataset.k; save(); rerender(); };
 C.cardToggle = (el) => { state.settings.home.cards[Number(el.dataset.i)].on = el.checked; save(); };
-A.cardMove = (el) => { const l = state.settings.home.cards; const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; save(); rerender(); };
+S.cards = () => state.settings.home.cards;
 A.homeReset = () => confirmSheet('Voltar ao padrão?', 'A tela inicial volta a ter os blocos e cards originais.', 'Voltar ao padrão', () => {
   state.settings.home = defaultHome();
   state.settings.dash = defaultState().settings.dash;
@@ -267,16 +263,19 @@ function renderWorkoutEdit(p) {
     <div class="field"><span>Cor</span><div class="color-row">${COLORS.map((c) => `<button class="${c === w.color ? 'sel' : ''}" data-act="wColor" data-w="${w.id}" data-c="${c}" aria-label="${c}"><span class="dot bg-${c}"></span></button>`).join('')}</div></div>
   </section>
   <section class="card"><div class="card-head"><h2>Exercícios</h2><button class="link" data-act="exEdit" data-w="${w.id}">+ Exercício</button></div>
-  <ol class="list steps">${w.exercises.map((e, i) => `<li><div class="grow" data-act="exEdit" data-w="${w.id}" data-e="${e.id}"><b>${esc(e.name)}</b>
+  <ol class="list steps" data-sort="ex" data-w="${w.id}">${w.exercises.map((e) => `<li data-si>${dragHandle(e.name)}<div class="grow" data-act="exEdit" data-w="${w.id}" data-e="${e.id}"><b>${esc(e.name)}</b>
     <small>${e.sets} × ${esc(e.reps)}${e.load ? ' · ' + esc(e.load) : ''}${e.notes ? ' · ' + esc(e.notes) : ''}</small></div>
-    <div class="reorder"><button class="icon-btn sm" data-act="exMove" data-w="${w.id}" data-i="${i}" data-n="-1" aria-label="Subir">↑</button>
-    <button class="icon-btn sm" data-act="exMove" data-w="${w.id}" data-i="${i}" data-n="1" aria-label="Descer">↓</button></div></li>`).join('') || '<p class="muted">Nenhum exercício ainda.</p>'}</ol></section>
+    ${trashBtn('exDel', `data-w="${w.id}" data-e="${e.id}"`, `Excluir ${e.name}`)}</li>`).join('') || '<p class="muted">Nenhum exercício ainda.</p>'}</ol></section>
   <button class="btn danger-ghost block" data-act="wDel" data-w="${w.id}">Excluir treino</button>`;
 }
 const W = (id) => state.workouts.list.find((x) => x.id === id);
 C.wName = (el) => { W(el.dataset.w).name = el.value.trim() || 'Treino'; save(); toast('Nome salvo'); };
 A.wColor = (el) => { W(el.dataset.w).color = el.dataset.c; save(); rerender(); };
-A.exMove = (el) => { const l = W(el.dataset.w).exercises; const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; save(); rerender(); };
+S.ex = (el) => W(el.dataset.w).exercises;
+A.exDel = (el) => {
+  const w = W(el.dataset.w), e = w.exercises.find((x) => x.id === el.dataset.e);
+  confirmSheet('Excluir exercício?', `"${e.name}" sai deste treino.`, 'Excluir', () => { w.exercises = w.exercises.filter((x) => x !== e); save(); });
+};
 A.wDel = (el) => confirmSheet('Excluir treino?', 'Ele também sai do plano da semana.', 'Excluir', () => {
   const id = el.dataset.w;
   state.workouts.list = state.workouts.list.filter((x) => x.id !== id);

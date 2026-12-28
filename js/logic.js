@@ -11,6 +11,7 @@ export function tasksFor(k) {
     .filter((r) => r.type !== 'cabelo' || hairDay(k).isWash)
     .filter((r) => r.type !== 'skincare' || skinActive(r.routineKey || 'am'))
     .filter((r) => !(r.from && k < r.from))
+    .filter((r) => !r.skip?.includes(k)) // excluída só neste dia
     .map((r) => ({ ...r, kind: 'routine' }));
   const once = state.oneOff.filter((o) => o.date === k).map((o) => ({ ...o, kind: 'once', days: [] }));
   // sem horário (checklist) primeiro, depois por horário
@@ -41,6 +42,11 @@ export function addMedTake(k, id, q = 1, t) {
   save();
 }
 export function removeMedTake(k, id, idx) { medTakes(k, id).splice(idx, 1); save(); }
+export function removeMed(m) {
+  state.meds = state.meds.filter((q) => q !== m);
+  for (const d of Object.values(state.medLog)) delete d[m.id];
+  save();
+}
 /** reduz o total tomado no dia até "alvo", removendo as últimas tomadas */
 function trimMed(k, id, target) {
   const list = medTakes(k, id);

@@ -1,12 +1,13 @@
-// Tela de Finanças: resumo do mês, lançamentos, contas a pagar, orçamento (limites) e lançamento com IA.
+// Tela de Finanças: visão geral do mês (cartões e gráficos), movimentações, orçamento (limites) e leitor de fotos.
 import { state, save } from './store.js';
-import { esc, dateKey, addDays, uid, fmtShort, parseKey } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, empty, opt, bar, confirmSheet, closeSheet } from './ui.js';
-import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, ym } from './finance.js';
+import { esc, dateKey, uid, fmtShort } from './utils.js';
+import { A, C, ui, sheet, rerender, toast, empty, opt, bar, confirmSheet, choiceSheet } from './ui.js';
+import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed } from './finance.js';
+import { goalProgress } from './view-goals.js';
 import { COLORS } from './defaults.js';
 import { emojiGrid } from './forms.js';
 
-const TABS = { resumo: 'Resumo', lanc: 'Lançamentos', contas: 'Contas', orc: 'Orçamento' };
+const TABS = { resumo: ['Visão geral', '🏠'], lanc: ['Movimentações', '💵'], orc: ['Orçamento', '🎯'] };
 
 /* ---------------- ler foto ou arquivo (grátis, no aparelho) ---------------- */
 function readerCard() {
@@ -114,18 +115,32 @@ function entrySheet(e, kind = 'despesa', readText = '') {
   sheet(isNew ? 'Novo lançamento' : 'Editar lançamento', `<form class="form">
     ${readText ? `<details class="read-text"><summary>Ver o texto que o app leu</summary><pre>${esc(readText.slice(0, 4000))}</pre></details>` : ''}
     <div class="seg">${['despesa', 'receita'].map((k) => `<label><input type="radio" name="kind" value="${k}" ${x.kind === k ? 'checked' : ''}><span>${k === 'despesa' ? '➖ Despesa' : '➕ Receita'}</span></label>`).join('')}</div>
+    <div class="field" id="fix-field"><span>Essa despesa é</span><div class="seg fix-seg">
+      <label><input type="radio" name="fix" value="nao" ${isNew || !isFixed(x) ? 'checked' : ''}><span>Variável</span></label>
+      <label><input type="radio" name="fix" value="sim" ${!isNew && isFixed(x) ? 'checked' : ''}><span>Fixa</span></label></div>
+      <small id="fix-help"></small></div>
     <label class="field"><span>Valor (R$)</span><input name="amount" inputmode="decimal" required value="${x.amount ? esc(String(x.amount).replace('.', ',')) : ''}" placeholder="0,00"></label>
     <label class="field"><span>Descrição</span><input name="desc" value="${esc(x.desc)}" placeholder="Ex.: Mercado do mês"></label>
     <div class="row gap"><label class="field grow"><span>Data</span><input type="date" name="date" value="${x.date}"></label>
       <label class="field grow"><span>Categoria</span><select name="cat">${catOptions(x.cat)}</select></label></div>
     <div class="row gap"><label class="field grow"><span>Situação</span><select name="status">${opt('pago', 'Pago / recebido', x.status)}${opt('pendente', 'A pagar / a receber', x.status)}</select></label>
-      <label class="field grow"><span>Vencimento</span><input type="date" name="due" value="${x.due || ''}"></label></div>
+      <label class="field grow" id="due-field"><span>Vencimento</span><input type="date" name="due" value="${x.due || ''}"></label></div>
+    ${!isNew && isFixed(x) && billOf(x) ? '<label class="toggle-line" id="next-field"><input type="checkbox" name="next" checked><span>Mudar também nos próximos meses</span></label>' : ''}
     <label class="field"><span>Observação</span><input name="note" value="${esc(x.note || '')}"></label>
     <button class="btn primary block">${isNew ? 'Lançar' : 'Salvar'}</button>
     ${isNew ? '' : '<button type="button" class="btn danger-ghost block" id="del-fin">Excluir lançamento</button>'}</form>`, {
-    onMount: (root) => root.querySelector('#del-fin')?.addEventListener('click', () => confirmSheet('Excluir lançamento?', `"${x.desc}" será apagado.`, 'Excluir', () => {
-      F().entries = F().entries.filter((q) => q !== e); save();
-    })),
+    onMount: (root) => {
+      const form = root.querySelector('form'), g = (id) => root.querySelector(id);
+      const sync = () => {
+        const desp = form.elements.kind.value === 'despesa', fix = desp && form.elements.fix.value === 'sim';
+        g('#fix-field').hidden = !desp;
+        g('#fix-help').textContent = fix ? 'Repete sozinha todo mês. Ex.: aluguel, internet, academia.' : 'Só desta vez. Ex.: mercado, farmácia, passeio.';
+        g('#due-field').hidden = form.elements.status.value !== 'pendente';
+        if (g('#next-field')) g('#next-field').hidden = !fix;
+      };
+      form.addEventListener('change', sync); sync();
+      g('#del-fin')?.addEventListener('click', () => deleteEntry(e));
+    },
     onSubmit: (fd) => {
       const amount = parseMoney(fd.get('amount'));
       if (!amount) { toast('Coloque o valor'); return false; }
@@ -134,90 +149,169 @@ function entrySheet(e, kind = 'despesa', readText = '') {
       const status = fd.get('status');
       const data = { kind: k, amount, desc: fd.get('desc').trim() || cat(c).name, date: fd.get('date') || dateKey(), cat: c, status,
         due: status === 'pendente' ? fd.get('due') || fd.get('date') : '', note: fd.get('note').trim() };
-      if (isNew) { const [n] = addEntries([data]); checkLimits([n]); } else { Object.assign(e, data); save(); checkLimits([e]); }
-      toast(isNew ? 'Lançado 💜' : 'Salvo');
+      const fix = k === 'despesa' && fd.get('fix') === 'sim';
+      if (isNew) {
+        const [n] = addEntries([data]); if (fix) makeFixed(n);
+        checkLimits([n]);
+      } else {
+        const was = isFixed(e);
+        if (was && !fix) { stopFixed(e); delete e.billId; delete e.billMonth; }
+        Object.assign(e, data);
+        if (fix && !was) makeFixed(e); else if (fix && fd.get('next')) updateFixed(e); else save();
+        checkLimits([e]);
+      }
+      toast(isNew ? (fix ? 'Lançado 💜 Vai repetir todo mês' : 'Lançado 💜') : 'Salvo');
     },
   });
+}
+function deleteEntry(e) {
+  const drop = () => { F().entries = F().entries.filter((q) => q !== e); save(); };
+  if (!isFixed(e) || !billOf(e)) return confirmSheet('Excluir lançamento?', `"${e.desc}" será apagado.`, 'Excluir', drop);
+  choiceSheet('Excluir despesa fixa?', `"${e.desc}" se repete todo mês. Excluir de quando?`, [
+    { label: 'Só deste mês', run: () => { skipFixed(e); toast('Excluída só deste mês'); } },
+    { label: 'Deste mês e dos próximos', cls: 'danger', run: () => { stopFixed(e); drop(); toast('Não vai mais repetir'); } },
+  ]);
 }
 A.finNew = (el) => entrySheet(undefined, el.dataset.k || 'despesa');
 A.finEdit = (el) => entrySheet(F().entries.find((e) => e.id === el.dataset.id));
 A.finPay = (el) => {
   const e = F().entries.find((q) => q.id === el.dataset.id); if (!e) return;
   e.status = 'pago'; e.date = dateKey() < (e.due || dateKey()) ? dateKey() : e.date; save();
-  toast(e.kind === 'receita' ? 'Marcado como recebido ✓' : 'Conta paga ✓'); rerender();
+  toast(e.kind === 'receita' ? 'Marcado como recebido ✓' : 'Despesa paga ✓'); rerender();
 };
 
 /* ---------------- linhas ---------------- */
-function row(e, { pay = false } = {}) {
+function row(e, { pay = false, date = false } = {}) {
   const c = cat(e.cat); const late = isLate(e);
   return `<li class="fin-row" data-act="finEdit" data-id="${e.id}"><span class="t-icon bg-soft-${c.color || 'violet'}">${c.icon || '📦'}</span>
-    <div class="grow"><b>${esc(e.desc)}</b><small>${esc(c.name)}${e.status === 'pendente' ? ` · <span class="${late ? 'late-txt' : ''}">${late ? 'venceu' : 'vence'} ${fmtShort(e.due)}</span>` : ''}${e.src === 'leitura' || e.src === 'ia' ? ' · 📷' : ''}</small></div>
+    <div class="grow"><b>${esc(e.desc)}</b><small>${esc(c.name)}${isFixed(e) ? ' · <span class="fix-tag">Fixa</span>' : ''}${e.status === 'pendente' ? ` · <span class="${late ? 'late-txt' : ''}">${late ? 'venceu' : 'vence'} ${fmtShort(e.due)}</span>` : ''}${date ? ` · ${fmtShort(e.date)}` : ''}${e.src === 'leitura' || e.src === 'ia' ? ' · 📷' : ''}</small></div>
     <div class="fin-amt"><b class="${e.kind === 'receita' ? 'in' : ''}">${e.kind === 'receita' ? '+' : '−'} ${money(e.amount)}</b>
     ${pay && e.status === 'pendente' ? `<button class="btn small ghost pay-btn" data-act="finPay" data-id="${e.id}">✓ ${e.kind === 'receita' ? 'Recebi' : 'Paguei'}</button>` : ''}</div></li>`;
 }
 
-/* ---------------- abas ---------------- */
+/* ---------------- visão geral ---------------- */
+const MAX_SLICES = 6;
+/** cada categoria tem sua cor (pela posição na lista); se duas do mês caírem na mesma, a segunda pega a próxima livre */
+function slices(byCat) {
+  const all = cats('despesa');
+  const list = all.map((c, i) => ({ c, v: byCat[c.id] || 0, pref: i % MAX_SLICES })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  const top = list.length > MAX_SLICES ? list.slice(0, MAX_SLICES - 1) : list;
+  const used = new Set();
+  for (const x of [...top].sort((a, b) => all.indexOf(a.c) - all.indexOf(b.c))) {
+    let n = x.pref; while (used.has(n)) n = (n + 1) % MAX_SLICES;
+    used.add(n); x.color = `var(--fx-${n + 1})`;
+  }
+  const out = top.map((x) => ({ name: x.c.name, icon: x.c.icon, v: x.v, color: x.color, over: x.c.limit && x.v > x.c.limit }));
+  if (list.length > top.length) { const rest = list.slice(top.length); out.push({ name: `Outras (${rest.length})`, icon: '📦', v: rest.reduce((a, x) => a + x.v, 0), color: 'var(--fx-rest)' }); }
+  return out;
+}
+function donut(list, total) {
+  const r = 46, len = 2 * Math.PI * r, gap = list.length > 1 ? 2.5 : 0; let at = 0;
+  const arcs = list.map((x, i) => {
+    const L = (x.v / total) * len; const seg = `<circle cx="60" cy="60" r="${r}" data-slice="${i}" style="stroke:${x.color}" stroke-dasharray="${Math.max(0.8, L - gap)} ${len}" stroke-dashoffset="${-at}"/>`;
+    at += L; return seg;
+  }).join('');
+  return `<div class="fx-donut"><svg viewBox="0 0 120 120" role="img" aria-label="Despesas por categoria"><g transform="rotate(-90 60 60)">${arcs}</g></svg>
+    <div class="fx-donut-mid" data-total="${esc(money(total))}"><small>Total</small><b>${money(total)}</b></div></div>`;
+}
+const short = (m) => monthLabel(m).slice(0, 3);
+const barsText = (x) => `<b>${monthLabel(x.m)}</b><span>Entrou ${money(x.receitas)}</span><span>Saiu ${money(x.despesas)}</span>`;
+function sixMonths(m) {
+  const list = Array.from({ length: 6 }, (_, i) => shiftMonth(m, i - 5)).map((x) => ({ m: x, ...monthSummary(x) }));
+  const max = Math.max(1, ...list.flatMap((x) => [x.receitas, x.despesas]));
+  const h = (v) => (v ? Math.max(2, (v / max) * 100) : 0);
+  return `<section class="card fx-card"><div class="card-head"><h2>Últimos 6 meses</h2></div>
+    <div class="fx-bars">${list.map((x) => `<button class="${x.m === m ? 'on' : ''}" data-act="finGo" data-m="${x.m}" data-bars="${esc(barsText(x))}" aria-label="${esc(`${monthLabel(x.m)}: entrou ${money(x.receitas)}, saiu ${money(x.despesas)}`)}">
+      <span class="fx-pair"><i class="in" style="height:${h(x.receitas)}%"></i><i class="out" style="height:${h(x.despesas)}%"></i></span><small>${short(x.m)}</small></button>`).join('')}</div>
+    <div class="fx-legend"><span><i class="in"></i>Entrou</span><span><i class="out"></i>Saiu</span></div>
+    <p class="fx-tip" aria-live="polite">${barsText(list[5])}</p></section>`;
+}
+// passar o mouse ou tocar: mostra os valores da fatia / do mês
+document.addEventListener('pointerover', (e) => {
+  const t = e.target; if (!t.closest) return;
+  const mon = t.closest('[data-bars]'); if (mon) { mon.closest('.card').querySelector('.fx-tip').innerHTML = mon.dataset.bars; return; }
+  const box = document.querySelector('.fx-where'); if (!box) return;
+  const sl = t.closest('[data-slice]'); const mid = box.querySelector('.fx-donut-mid');
+  const li = sl && box.querySelector(`li[data-slice="${sl.dataset.slice}"]`);
+  box.classList.toggle('has-hot', !!li);
+  box.querySelectorAll('[data-slice]').forEach((x) => x.classList.toggle('hot', !!li && x.dataset.slice === sl.dataset.slice));
+  mid.querySelector('small').textContent = li ? li.dataset.name : 'Total'; mid.querySelector('b').textContent = li ? li.dataset.v : mid.dataset.total;
+});
+
+function savingsText(s) {
+  if (!s.receitas) return ['—', 'Lance o que entrou para calcular'];
+  const p = Math.round((s.saldo / s.receitas) * 100);
+  return [`${p}%`, p >= 20 ? 'Excelente! Você está guardando bem' : p >= 10 ? 'Bom caminho, continue assim' : p >= 0 ? 'Dá para guardar um pouco mais' : 'Saiu mais do que entrou'];
+}
+function moneyGoals() {
+  const list = (state.goals || []).filter((g) => g.kind === 'economia' && !g.done).slice(0, 3);
+  return `<section class="card fx-card"><div class="card-head"><h2>Minhas metas</h2><button class="link" data-act="goalNew" data-kind="economia">+ Meta</button></div>
+    ${list.length ? list.map((g) => { const p = goalProgress(g); return `<div class="fx-goal" data-act="goalOpen" data-id="${g.id}" role="button" tabindex="0"><b>${esc(g.title)}</b>
+      <div class="row between"><b class="fx-now">${money(p.cur)}</b><small>${money(p.target)}</small></div>${bar(p.pct)}
+      <small>${p.pct >= 1 ? 'Meta alcançada!' : `${(Math.floor(p.pct * 1000) / 10).toLocaleString('pt-BR')}% do caminho · faltam ${money(p.target - p.cur)}`}</small></div>`; }).join('')
+      : '<p class="muted small">Quer juntar dinheiro para alguma coisa? Crie uma meta e acompanhe aqui quanto falta.</p>'}</section>`;
+}
 function tabResumo(m) {
   const s = monthSummary(m);
   const tl = Number(F().totalLimit) || 0;
-  const catsSpent = cats('despesa').map((c) => ({ c, v: s.byCat[c.id] || 0 })).filter((x) => x.v || x.c.limit).sort((a, b) => b.v - a.v);
-  const max = Math.max(1, ...catsSpent.map((x) => Math.max(x.v, x.c.limit || 0)));
-  const pend = F().entries.filter((e) => e.status === 'pendente').sort((a, b) => (a.due || '').localeCompare(b.due || '')).slice(0, 4);
+  const list = slices(s.byCat);
+  const [idx, idxText] = savingsText(s);
+  const today = dateKey();
+  const late = F().entries.filter((e) => isLate(e, today) && e.kind === 'despesa').length;
+  // primeiro o que já aconteceu; os vencimentos futuros ficam em Movimentações
+  const last = s.entries.filter((e) => e.status !== 'pendente').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const year = m.slice(0, 4);
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).map((mm) => ({ mm, ...monthSummary(mm) })).filter((x) => x.entries.length);
   return `
-  <div class="stats three fin-stats">
-    <div class="stat"><span>➕</span><b>${money(s.receitas)}</b><small>receitas</small></div>
-    <div class="stat"><span>➖</span><b>${money(s.despesas)}</b><small>despesas</small></div>
-    <div class="stat ${s.saldo < 0 ? 'neg' : ''}"><span>👛</span><b>${money(s.saldo)}</b><small>saldo</small></div>
+  <div class="fx-stats">
+    <div class="fx-stat green"><small>⬇︎ Entrou no mês</small><b>${money(s.receitas)}</b>${s.aReceber ? `<em>${money(s.aReceber)} a receber</em>` : ''}</div>
+    <div class="fx-stat pink"><small>⬆︎ Saiu no mês</small><b>${money(s.despesas)}</b>${s.aPagar ? `<em>${money(s.aPagar)} a pagar</em>` : ''}</div>
+    <div class="fx-stat blue"><small>👛 ${s.saldo < 0 ? 'Faltou' : 'Sobrou'}</small><b>${money(s.saldo)}</b></div>
+    <div class="fx-stat yellow"><small>🐷 Índice de poupança</small><b>${idx}</b><em>${idxText}</em></div>
   </div>
-  ${s.aPagar || s.aReceber ? `<p class="small muted center">${s.aPagar ? `A pagar no mês: <b>${money(s.aPagar)}</b>` : ''}${s.aPagar && s.aReceber ? ' · ' : ''}${s.aReceber ? `A receber: <b>${money(s.aReceber)}</b>` : ''}</p>` : ''}
-  ${tl ? `<section class="card"><div class="card-head"><h2>Limite do mês</h2><small>${money(s.despesas)} de ${money(tl)}</small></div>
-    ${bar(s.despesas / tl, s.despesas > tl ? 'over' : '')}<small class="${s.despesas > tl ? 'late-txt' : 'muted'}">${s.despesas > tl ? `⚠️ Passou ${money(s.despesas - tl)} do limite` : `Ainda pode gastar ${money(tl - s.despesas)}`}</small></section>` : ''}
-  <section class="card"><div class="card-head"><h2>Gastos por categoria</h2><button class="link" data-act="finTab" data-t="orc">Limites</button></div>
-    ${catsSpent.length ? `<ul class="cat-bars">${catsSpent.map(({ c, v }) => `<li><span class="cb-ico bg-soft-${c.color}">${c.icon}</span>
-      <div class="grow"><div class="row between"><b>${esc(c.name)}</b><small>${money(v)}${c.limit ? ` / ${money(c.limit)}` : ''}</small></div>
-      <div class="cb-track"><i style="width:${(v / max) * 100}%" class="${c.limit && v > c.limit ? 'over' : ''}"></i>${c.limit ? `<em style="left:${(c.limit / max) * 100}%" title="limite"></em>` : ''}</div></div></li>`).join('')}</ul>`
-      : '<p class="muted small">Nenhuma despesa neste mês ainda.</p>'}
-  </section>
-  <section class="card"><div class="card-head"><h2>Próximas contas</h2><button class="link" data-act="finTab" data-t="contas">Ver todas</button></div>
-    ${pend.length ? `<ul class="fin-list">${pend.map((e) => row(e, { pay: true })).join('')}</ul>` : '<p class="muted small">Nada pendente 🎉</p>'}</section>
-  ${months.length ? `<section class="card"><h2>${year} mês a mês</h2><table class="fin-table"><thead><tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Saldo</th></tr></thead>
-    <tbody>${months.map((x) => `<tr class="${x.mm === m ? 'cur' : ''}"><td>${monthLabel(x.mm).split(' ')[0].slice(0, 3)}</td><td>${money(x.receitas)}</td><td>${money(x.despesas)}</td><td class="${x.saldo < 0 ? 'late-txt' : ''}">${money(x.saldo)}</td></tr>`).join('')}</tbody></table></section>` : ''}`;
+  ${s.aPagar || late ? `<button class="card fx-due" data-act="finFilter" data-f="apagar"><span class="t-icon bg-soft-pink">🔔</span><span class="grow"><b>${s.aPagar ? `${money(s.aPagar)} a pagar neste mês` : 'Despesas vencidas'}</b>${late ? `<small class="late-txt">${late} vencida${late > 1 ? 's' : ''}</small>` : '<small>Toque para ver e marcar como paga</small>'}</span><span class="t-go">›</span></button>` : ''}
+  <div class="fx-grid">
+    <section class="card fx-card fx-where"><div class="card-head"><h2>Para onde foi o dinheiro</h2></div>
+      ${list.length ? `<div class="fx-split">${donut(list, s.despesas)}<ul>${list.map((x, i) => `<li data-slice="${i}" data-name="${esc(x.name)}" data-v="${esc(money(x.v))}"><i style="background:${x.color}"></i><span class="fx-cat">${x.icon} ${esc(x.name)}</span><b class="${x.over ? 'late-txt' : ''}">${money(x.v)}</b></li>`).join('')}</ul></div>`
+        : '<p class="muted small">Nenhuma despesa neste mês ainda.</p>'}</section>
+    ${sixMonths(m)}
+    <div class="fx-col">${moneyGoals()}
+      ${tl ? `<section class="card fx-card"><div class="card-head"><h2>Limite do mês</h2><small>${money(s.despesas)} de ${money(tl)}</small></div>
+        ${bar(s.despesas / tl, s.despesas > tl ? 'over' : '')}<small class="${s.despesas > tl ? 'late-txt' : 'muted'}">${s.despesas > tl ? `Passou ${money(s.despesas - tl)} do limite` : `Ainda pode gastar ${money(tl - s.despesas)}`}</small></section>` : ''}</div>
+    <section class="card fx-card"><div class="card-head"><h2>Últimas movimentações</h2><button class="link" data-act="finTab" data-t="lanc">Ver todas</button></div>
+      ${last.length ? `<ul class="fin-list">${last.map((e) => row(e, { date: true })).join('')}</ul>` : '<p class="muted small">Nada lançado neste mês ainda.</p>'}</section>
+  </div>
+  ${months.length ? `<details class="card fx-year"><summary>${year} mês a mês</summary><table class="fin-table"><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Sobrou</th></tr></thead>
+    <tbody>${months.map((x) => `<tr class="${x.mm === m ? 'cur' : ''}"><td>${short(x.mm)}</td><td>${money(x.receitas)}</td><td>${money(x.despesas)}</td><td class="${x.saldo < 0 ? 'late-txt' : ''}">${money(x.saldo)}</td></tr>`).join('')}</tbody></table></details>` : ''}`;
 }
 
+/* ---------------- movimentações ---------------- */
+const FILTERS = { todos: ['Todas', () => true], fixas: ['Fixas', isFixed], variaveis: ['Variáveis', (e) => e.kind === 'despesa' && !isFixed(e)],
+  receita: ['Receitas', (e) => e.kind === 'receita'], apagar: ['A pagar', (e) => e.kind === 'despesa' && e.status === 'pendente'] };
 function tabLanc(m) {
-  const f = ui.finFilter || 'todos';
+  const f = FILTERS[ui.finFilter] ? ui.finFilter : 'todos';
   const q = (ui.finSearch || '').toLowerCase();
   const cf = ui.finCat || '';
-  let es = F().entries.filter((e) => entryMonth(e) === m);
-  if (f !== 'todos') es = es.filter((e) => e.kind === f);
+  // "A pagar" traz também o que venceu em meses anteriores
+  let es = F().entries.filter((e) => (f === 'apagar' ? entryMonth(e) <= m : entryMonth(e) === m)).filter(FILTERS[f][1]);
   if (cf) es = es.filter((e) => e.cat === cf);
   if (q) es = es.filter((e) => `${e.desc} ${cat(e.cat).name} ${e.note || ''}`.toLowerCase().includes(q));
+  const day = (e) => (e.status === 'pendente' ? e.due || e.date : e.date);
   const byDay = {};
-  for (const e of es.sort((a, b) => (b.status === 'pendente' ? b.due : b.date).localeCompare(a.status === 'pendente' ? a.due : a.date))) (byDay[e.status === 'pendente' ? e.due : e.date] ||= []).push(e);
-  return `${readerCard()}
-  <div class="row gap"><button class="btn small primary grow" data-act="finNew" data-k="despesa">➖ Despesa</button><button class="btn small ghost grow" data-act="finNew" data-k="receita">➕ Receita</button></div>
-  <div class="seg mt">${[['todos', 'Todos'], ['despesa', 'Despesas'], ['receita', 'Receitas']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="finFilter" data-f="${k}">${l}</button>`).join('')}</div>
+  for (const e of es.sort((a, b) => day(b).localeCompare(day(a)) * (f === 'apagar' ? -1 : 1))) (byDay[day(e)] ||= []).push(e);
+  const total = es.reduce((a, e) => a + (e.kind === 'receita' ? 1 : -1) * e.amount, 0);
+  const paused = f === 'fixas' ? F().bills.filter((b) => !b.active) : [];
+  return `<div class="row gap"><button class="btn small primary grow" data-act="finNew" data-k="despesa">➖ Despesa</button><button class="btn small ghost grow" data-act="finNew" data-k="receita">➕ Receita</button></div>
+  ${readerCard()}
+  <div class="chips scroll fx-chips">${Object.entries(FILTERS).map(([k, [l]]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="finFilter" data-f="${k}">${l}</button>`).join('')}</div>
   <div class="row gap fin-filters"><input class="grow search" placeholder="Buscar…" value="${esc(ui.finSearch || '')}" data-change="finSearch">
     <select class="mini-select" data-change="finCat">${opt('', 'Todas as categorias', cf)}${catOptions(cf)}</select></div>
+  ${es.length ? `<p class="small muted fx-sum">${es.length} ${es.length > 1 ? 'movimentações' : 'movimentação'} · <b>${money(total)}</b></p>` : ''}
   ${Object.keys(byDay).length ? Object.entries(byDay).map(([d, list]) => `<section class="card fin-day"><div class="card-head"><h2>${fmtShort(d)}</h2>
     <small>${money(list.reduce((a, e) => a + (e.kind === 'receita' ? 1 : -1) * e.amount, 0))}</small></div><ul class="fin-list">${list.map((e) => row(e, { pay: true })).join('')}</ul></section>`).join('')
-    : empty('👛', 'Nenhum lançamento', 'Use a IA ou os botões acima para lançar.')}`;
-}
-
-function tabContas() {
-  const today = dateKey(); const week = addDays(today, 7);
-  const pend = F().entries.filter((e) => e.status === 'pendente').sort((a, b) => (a.due || '').localeCompare(b.due || ''));
-  const groups = [['⚠️ Vencidas', pend.filter((e) => e.due < today)], ['Próximos 7 dias', pend.filter((e) => e.due >= today && e.due <= week)],
-    ['Depois', pend.filter((e) => e.due > week)]];
-  return `<div class="row gap"><button class="btn small primary grow" data-act="finNewBill">+ Conta fixa (todo mês)</button><button class="btn small ghost grow" data-act="finNewPending">+ Conta com vencimento</button></div>
-  ${pend.length ? groups.filter(([, l]) => l.length).map(([t, l]) => `<section class="card"><div class="card-head"><h2>${t}</h2><small>${money(l.reduce((a, e) => a + e.amount, 0))}</small></div>
-    <ul class="fin-list">${l.map((e) => row(e, { pay: true })).join('')}</ul></section>`).join('') : `<section class="card"><p class="muted center">Nenhuma conta pendente 🎉</p></section>`}
-  <section class="card"><div class="card-head"><h2>Contas fixas</h2><small>entram sozinhas todo mês</small></div>
-    ${F().bills.length ? `<ul class="fin-list">${F().bills.map((b) => { const c = cat(b.cat); return `<li class="fin-row ${b.active ? '' : 'is-paused'}" data-act="finBill" data-id="${b.id}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span>
-      <div class="grow"><b>${esc(b.desc)}</b><small>todo dia ${b.day} · ${esc(c.name)}${b.active ? '' : ' · pausada'}</small></div><div class="fin-amt"><b>${money(b.amount)}</b></div></li>`; }).join('')}</ul>`
-      : '<p class="muted small">Cadastre aluguel, internet, luz, assinaturas… e o app cria a conta a pagar de cada mês.</p>'}</section>`;
+    : empty('👛', f === 'apagar' ? 'Nada a pagar' : 'Nenhuma movimentação', f === 'apagar' ? 'Tudo em dia por aqui.' : 'Use os botões acima para lançar.')}
+  ${paused.length ? `<section class="card"><div class="card-head"><h2>Fixas pausadas</h2></div><ul class="fin-list">${paused.map((b) => { const c = cat(b.cat); return `<li class="fin-row is-paused" data-act="finBill" data-id="${b.id}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span>
+    <div class="grow"><b>${esc(b.desc)}</b><small>todo dia ${b.day} · toque para reativar ou excluir</small></div><div class="fin-amt"><b>${money(b.amount)}</b></div></li>`; }).join('')}</ul></section>` : ''}`;
 }
 
 function tabOrc(m) {
@@ -238,24 +332,27 @@ function tabOrc(m) {
 function renderFinance() {
   const m = ui.finMonth || thisMonth();
   ensureBills(m); ensureBills(thisMonth()); ensureBills(shiftMonth(thisMonth(), 1));
-  const tab = ui.finTab || 'resumo';
-  const body = tab === 'lanc' ? tabLanc(m) : tab === 'contas' ? tabContas() : tab === 'orc' ? tabOrc(m) : tabResumo(m);
-  return `<header class="page-head top"><h1>Finanças</h1><div class="ph-right"><button class="link" data-act="finNew" data-k="despesa">+ Lançar</button></div></header>
-  <div class="seg fin-tabs">${Object.entries(TABS).map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="finTab" data-t="${k}">${l}</button>`).join('')}</div>
-  ${tab !== 'contas' ? `<div class="rep-nav"><button class="icon-btn" data-act="finMonth" data-n="-1" aria-label="Mês anterior">‹</button><b>${monthLabel(m)}</b>
-    <button class="icon-btn" data-act="finMonth" data-n="1" aria-label="Próximo mês">›</button></div>` : ''}
-  ${body}`;
+  const tab = TABS[ui.finTab] ? ui.finTab : 'resumo';
+  const body = tab === 'lanc' ? tabLanc(m) : tab === 'orc' ? tabOrc(m) : tabResumo(m);
+  return `<div class="fx"><aside class="fx-side"><div class="fx-brand"><span class="fx-flower">🌸</span><h1>Minhas Finanças</h1></div>
+    <nav class="fx-nav" aria-label="Finanças">${Object.entries(TABS).map(([k, [l, ic]]) => `<button class="${k === tab ? 'on' : ''}" data-act="finTab" data-t="${k}" ${k === tab ? 'aria-current="page"' : ''}><span>${ic}</span> ${l}</button>`).join('')}</nav>
+    <button class="btn small primary fx-new" data-act="finNew" data-k="despesa">+ Lançar</button></aside>
+  <div class="fx-main"><header class="fx-head"><h2>${TABS[tab][0]}</h2>
+    <div class="fx-month"><button class="icon-btn" data-act="finMonth" data-n="-1" aria-label="Mês anterior">‹</button><b>${monthLabel(m)}</b>
+    <button class="icon-btn" data-act="finMonth" data-n="1" aria-label="Próximo mês">›</button></div></header>
+  ${body}</div></div>`;
 }
 
-A.finTab = (el) => { ui.finTab = el.dataset.t; rerender(); window.scrollTo(0, 0); };
+A.finTab = (el) => { ui.finTab = el.dataset.t; ui.finFilter = 'todos'; rerender(); window.scrollTo(0, 0); };
 A.finMonth = (el) => { ui.finMonth = shiftMonth(ui.finMonth || thisMonth(), Number(el.dataset.n)); rerender(); };
-A.finFilter = (el) => { ui.finFilter = el.dataset.f; rerender(); };
+A.finFilter = (el) => { const jump = ui.finTab !== 'lanc'; ui.finFilter = el.dataset.f; ui.finTab = 'lanc'; if (jump) { ui.finSearch = ''; ui.finCat = ''; } rerender(); if (jump) window.scrollTo(0, 0); };
+A.finGo = (el) => { ui.finMonth = el.dataset.m; rerender(); };
 C.finSearch = (el) => { ui.finSearch = el.value; rerender(); };
 C.finCat = (el) => { ui.finCat = el.value; rerender(); };
 C.finTotalLimit = (el) => { F().totalLimit = parseMoney(el.value); save(); toast(F().totalLimit ? `Limite do mês: ${money(F().totalLimit)}` : 'Sem limite total'); rerender(); };
 C.finCatLimit = (el) => { const c = cat(el.dataset.id); c.limit = parseMoney(el.value); save(); toast(c.limit ? `Limite de ${c.name}: ${money(c.limit)}` : `${c.name} sem limite`); rerender(); };
 
-/* ---------------- categorias e contas fixas ---------------- */
+/* ---------------- categorias ---------------- */
 A.finCat = (el) => {
   const c = F().categories.find((x) => x.id === el.dataset.id);
   const isNew = !c;
@@ -287,35 +384,13 @@ A.finCat = (el) => {
   });
 };
 
-function billSheet(b) {
-  const isNew = !b;
-  const x = b || { desc: '', amount: '', cat: 'fc-contas', day: 10, active: true, kind: 'despesa' };
-  sheet(isNew ? 'Nova conta fixa' : 'Editar conta fixa', `<form class="form">
-    <label class="field"><span>Conta</span><input name="desc" required value="${esc(x.desc)}" placeholder="Ex.: Internet, Aluguel, Academia"></label>
-    <div class="row gap"><label class="field grow"><span>Valor (R$)</span><input name="amount" inputmode="decimal" required value="${x.amount ? String(x.amount).replace('.', ',') : ''}"></label>
-      <label class="field grow"><span>Vence todo dia</span><input type="number" name="day" min="1" max="31" value="${x.day}"></label></div>
-    <label class="field"><span>Categoria</span><select name="cat">${catOptions(x.cat, 'despesa')}</select></label>
-    <label class="toggle-line"><input type="checkbox" name="active" ${x.active ? 'checked' : ''}><span>Ativa (cria a conta a pagar todo mês)</span></label>
-    <button class="btn primary block">Salvar</button>
-    ${isNew ? '' : '<button type="button" class="btn danger-ghost block" id="del-bill">Excluir conta fixa</button>'}</form>`, {
-    onMount: (root) => root.querySelector('#del-bill')?.addEventListener('click', () => confirmSheet('Excluir conta fixa?', 'As contas já lançadas continuam no histórico.', 'Excluir', () => {
-      F().bills = F().bills.filter((q) => q !== b); save();
-    })),
-    onSubmit: (fd) => {
-      const amount = parseMoney(fd.get('amount'));
-      if (!amount) { toast('Coloque o valor'); return false; }
-      const data = { desc: fd.get('desc').trim(), amount, day: Math.min(31, Math.max(1, Number(fd.get('day')) || 1)), cat: fd.get('cat'), active: !!fd.get('active'), kind: 'despesa' };
-      if (isNew) F().bills.push({ id: uid(), start: thisMonth(), ...data });
-      else {
-        Object.assign(b, data);
-        for (const e of F().entries) if (e.billId === b.id && e.status === 'pendente') { e.amount = data.amount; e.desc = data.desc; e.cat = data.cat; }
-      }
-      save(); ensureBills(thisMonth()); toast('Conta fixa salva');
-    },
-  });
-}
-A.finNewBill = () => billSheet();
-A.finBill = (el) => billSheet(F().bills.find((b) => b.id === el.dataset.id));
-A.finNewPending = () => entrySheet({ kind: 'despesa', amount: '', desc: '', date: dateKey(), cat: 'fc-contas', status: 'pendente', due: addDays(dateKey(), 7), note: '', _new: true });
+/* despesa fixa pausada: reativar ou excluir */
+A.finBill = (el) => {
+  const b = F().bills.find((x) => x.id === el.dataset.id); if (!b) return;
+  choiceSheet(b.desc, `${money(b.amount)} · todo dia ${b.day}. Está pausada e não aparece nos meses.`, [
+    { label: 'Reativar', cls: 'primary', run: () => { b.active = true; b.start = thisMonth(); save(); toast('Voltou a repetir todo mês'); } },
+    { label: 'Excluir', cls: 'danger-ghost', run: () => { F().bills = F().bills.filter((x) => x !== b); save(); toast('Despesa fixa excluída'); } },
+  ]);
+};
 
 export const routes = { financas: { render: renderFinance, tab: 'financas' } };

@@ -49,6 +49,13 @@ export function confirmSheet(title, text, okLabel, onOk, danger = true) {
   { onMount: (r) => r.querySelector('#confirm-ok').addEventListener('click', () => { onOk(); closeSheet(); rerender(); }) });
 }
 
+/** pergunta com mais de uma saída: options = [{ label, cls, run }] */
+export function choiceSheet(title, text, options) {
+  sheet(title, `<p class="muted">${esc(text)}</p>${options.map((o, i) => `<button class="btn ${o.cls || 'ghost'} block" data-choice="${i}">${esc(o.label)}</button>`).join('')}
+    <button class="btn block" data-act="closeSheet">Cancelar</button>`,
+  { onMount: (r) => r.querySelectorAll('[data-choice]').forEach((b) => b.addEventListener('click', () => { closeSheet(); options[Number(b.dataset.choice)].run(); rerender(); })) });
+}
+
 /* ---------- Toast ---------- */
 let toastT;
 export function toast(msg) {

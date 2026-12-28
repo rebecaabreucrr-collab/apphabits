@@ -1,10 +1,11 @@
 // Tela "Hoje": dashboard do dia, linha do tempo e desafio.
 import { state, save } from './store.js';
 import { uid, esc, dateKey, addDays, weekStart, parseKey, WD, fmtLong, greeting, greetingIcon, toMin, nowMin, fmtMinutes, fmtRel, WD_FULL, weekday, fmtShort } from './utils.js';
-import { A, C, ui, ring, check, sheet, go, rerender, toast, empty, opt } from './ui.js';
+import { A, C, ui, ring, check, sheet, go, rerender, toast, empty, opt, choiceSheet, confirmSheet } from './ui.js';
+import { swipeActs, closeSwipe } from './drag.js';
 import { tasksFor, isDone, toggleDone, dayProgress, findTask, hairDay, workoutFor, workoutLog, readingDay,
   activeChallenge, challengeDay, goalDone, nextWashes, peekSkin, setDone, dayScore, hairStepsFor, taskStatus, waterTotal, addWater, undoWater,
-  medPerDay, medTaken, skinActive } from './logic.js';
+  medPerDay, medTaken, skinActive, removeMed } from './logic.js';
 import { cycleWheel } from './view-cycle.js';
 import { studyDay, englishDay, lastSession, TRACKS } from './view-study.js';
 import { monthSummary, thisMonth, money } from './finance.js';
@@ -106,14 +107,15 @@ function nameRoute(t) {
 function taskRow(t, k, highlight) {
   const done = !!isDone(t, k);
   const special = ['treino', 'skincare', 'cabelo', 'leitura', 'palavra', 'remedio', 'estudo', 'ingles'].includes(t.type) || !!nameRoute(t);
-  return `<li class="task ${done ? 'done' : ''} ${highlight ? 'now' : ''}">
+  return `<li class="task swipe ${done ? 'done' : ''} ${highlight ? 'now' : ''}"><div class="sw-body">
     <div class="t-time">${esc(t.time || '—')}</div>
     <button class="t-main" data-act="openTask" data-id="${t.id}">
       <span class="t-icon bg-soft-${t.color || 'rose'}">${t.icon || '✅'}</span>
       <span class="t-text"><b>${esc(t.title)}${t.kind === 'routine' ? streakBadge(t.id) : ''}</b><small>${subtitle(t, k)}</small>${(() => { const sp = t.type === 'remedio' ? null : stepProgress(t, k); return sp ? `<span class="t-bar ${sp[0] >= sp[1] ? 'full' : ''}"><i style="width:${Math.round((sp[0] / sp[1]) * 100)}%"></i></span>` : ''; })()}</span>
       ${special ? '<span class="t-go">›</span>' : ''}
     </button>
-    ${check(done, 'toggleTask', `data-id="${t.id}"`, `Concluir ${t.title}`)}
+    ${check(done, 'toggleTask', `data-id="${t.id}"`, `Concluir ${t.title}`)}</div>
+    ${swipeActs([{ act: 'editTask', data: `data-id="${t.id}"`, icon: 'pencil', label: 'Editar', cls: 'sw-edit' }, { act: 'delTask', data: `data-id="${t.id}"`, icon: 'trash', label: 'Excluir', cls: 'sw-del' }])}
   </li>`;
 }
 
@@ -379,7 +381,8 @@ export function renderToday() {
     agua: waterCard(k),
     cards: tiles(k),
     rotina: `<section class="card" id="rotina-card">
-      <div class="card-head"><h2>Rotina do dia</h2><div class="head-links"><a class="link" href="#/rotina?de=hoje">Editar</a><button class="link" data-act="addTask">+ Adicionar</button></div></div>
+      <div class="card-head"><h2>Rotina do dia</h2><button class="link" data-act="addTask">+ Adicionar</button></div>
+      ${tasks.length ? '<p class="sw-hint">Arraste a tarefa para a esquerda para editar ou excluir.</p>' : ''}
       ${H.showFilters ? `<div class="seg filter-seg">${[['', 'Todas'], ...Object.entries(FILTERS)].map(([key, l]) => `<button class="${(f || '') === key ? 'on' : ''}" data-act="taskFilter" data-f="${key}">${l}</button>`).join('')}</div>` : ''}
       ${shown.length || !f ? groups : f ? `<p class="muted center small">Nenhuma tarefa ${FILTERS[f].toLowerCase()} ${k === today ? 'hoje' : 'neste dia'} 💜</p>`
         : tasks.length ? '<p class="muted center small">Tudo concluído por aqui 💜</p>' : empty('🌤️', 'Nada por aqui', 'Adicione tarefas para este dia.')}
@@ -487,6 +490,29 @@ A.openTask = (el) => {
     <button class="btn ghost block" data-act="editTask" data-id="${t.id}">✎ Editar</button>`);
 };
 A.sheetToggle = (el) => { const t = findTask(el.dataset.id); toggleDone(t, ui.date); A.closeSheet(); rerender(); };
-A.editTask = (el) => { const t = findTask(el.dataset.id); taskSheet(t, { date: ui.date }); };
+A.editTask = (el) => {
+  closeSwipe();
+  const t = findTask(el.dataset.id); if (!t) return;
+  if (t.type === 'remedio' && t.medId) return A.medEdit({ dataset: { id: t.medId } });
+  taskSheet(t, { date: ui.date });
+};
+A.delTask = (el) => {
+  closeSwipe();
+  const t = findTask(el.dataset.id); if (!t) return;
+  const k = ui.date;
+  if (t.type === 'remedio' && t.medId) {
+    const m = state.meds.find((x) => x.id === t.medId);
+    return choiceSheet(`Excluir ${m.name}?`, 'Este item vem dos seus Remédios. O que você quer fazer?', [
+      ...(m.schedule.length > 1 ? [{ label: `Tirar só o horário das ${t.time}`, run: () => { m.schedule.splice(t.slot, 1); save(); toast('Horário retirado'); } }] : []),
+      { label: 'Pausar (guarda o histórico)', run: () => { m.active = false; save(); toast('Remédio pausado'); } },
+      { label: 'Excluir remédio e histórico', cls: 'danger', run: () => { removeMed(m); toast('Remédio excluído'); } },
+    ]);
+  }
+  if (!state.routine.includes(t)) return confirmSheet('Excluir tarefa?', `"${t.title}" será removida.`, 'Excluir', () => { state.oneOff = state.oneOff.filter((x) => x !== t); save(); toast('Tarefa excluída'); });
+  choiceSheet('Excluir tarefa?', `"${t.title}" se repete na sua rotina. Excluir de quando?`, [
+    { label: `Só ${k === dateKey() ? 'hoje' : `em ${fmtShort(k)}`}`, run: () => { (t.skip ||= []).push(k); save(); toast('Excluída só deste dia'); } },
+    { label: 'De todos os dias', cls: 'danger', run: () => { state.routine = state.routine.filter((x) => x !== t); save(); toast('Tarefa excluída'); } },
+  ]);
+};
 
 export const routes = { hoje: { render: renderToday, tab: 'hoje' } };

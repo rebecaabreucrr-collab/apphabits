@@ -82,9 +82,9 @@ function renderGoals() {
 `;
 }
 
-function goalSheet(g) {
+function goalSheet(g, kind = 'manual') {
   const isNew = !g;
-  const x = g || { title: '', icon: '🎯', color: 'violet', kind: 'manual', target: '', unit: '', start: dateKey(), deadline: `${dateKey().slice(0, 4)}-12-31`, taskId: '', notes: '' };
+  const x = g || { title: '', icon: kind === 'economia' ? '🐷' : '🎯', color: 'violet', kind, target: '', unit: '', start: dateKey(), deadline: `${dateKey().slice(0, 4)}-12-31`, taskId: '', notes: '' };
   sheet(isNew ? 'Nova meta' : 'Editar meta', `<form class="form">
     <label class="field"><span>Meta</span><input name="title" required value="${esc(x.title)}" placeholder="Ex.: Ler 12 livros em 2026"></label>
     <label class="field"><span>Como medir</span><select name="kind" id="g-kind">${Object.entries(GOAL_KINDS).map(([k, v]) => opt(k, v.label, x.kind)).join('')}</select></label>
@@ -137,7 +137,7 @@ function goalDetail(g) {
   });
 }
 const goalById = (id) => G().find((g) => g.id === id);
-A.goalNew = () => goalSheet();
+A.goalNew = (el) => goalSheet(undefined, el?.dataset?.kind);
 A.goalOpen = (el) => goalDetail(goalById(el.dataset.id));
 A.goalEdit = (el) => goalSheet(goalById(el.dataset.id));
 A.goalDone = (el) => { const g = goalById(el.dataset.id); g.done = !g.done; save(); A.closeSheet(); rerender(); toast(g.done ? '🏆 Meta concluída!' : 'Meta reaberta'); };

@@ -3,7 +3,7 @@ import { state, save } from './store.js';
 import { esc, dateKey, addDays, fmtShort, fmtLong, uid, pad } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, empty, pageHead, opt, ring, confirmSheet, go, bar } from './ui.js';
 import { COLORS } from './defaults.js';
-import { medPerDay, medTakes, medTaken, addMedTake, removeMedTake } from './logic.js';
+import { medPerDay, medTakes, medTaken, addMedTake, removeMedTake, removeMed } from './logic.js';
 
 const UNITS = ['cápsula', 'comprimido', 'gota', 'ml', 'sachê', 'dose'];
 const plural = (n, u) => (n === 1 ? u : u === 'ml' ? 'ml' : u.endsWith('ão') ? u.slice(0, -2) + 'ões' : u + 's');
@@ -97,9 +97,7 @@ function medSheet(m) {
       root.querySelector('#add-slot').addEventListener('click', () => box.insertAdjacentHTML('beforeend', slotRow({ time: '', qty: 1 })));
       box.addEventListener('click', (e) => { if (e.target.closest('[data-rm]') && box.children.length > 1) e.target.closest('.slot-edit').remove(); });
       root.querySelector('#del-med')?.addEventListener('click', () => confirmSheet('Excluir remédio?', `"${x.name}" e o histórico serão apagados.`, 'Excluir', () => {
-        state.meds = state.meds.filter((q) => q !== m);
-        for (const d of Object.values(state.medLog)) delete d[m.id];
-        save(); go('#/remedios');
+        removeMed(m); go('#/remedios');
       }));
     },
     onSubmit: (fd) => {

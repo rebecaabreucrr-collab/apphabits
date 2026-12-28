@@ -158,6 +158,7 @@ const P = {
   umbrella: '<path d="M3 12a9 9 0 0 1 18 0zM12 12v6.5a2 2 0 0 1-4 0M12 3v.5"/>',
   sunflower: '<circle cx="12" cy="9" r="2.5"/><path d="M12 3.5v1M12 13.5v1M6.5 9h1M16.5 9h1M8.1 5.1l.7.7M15.2 12.2l.7.7M8.1 12.9l.7-.7M15.2 5.8l.7-.7M12 14.5V21M12 18c-2 0-3.5-1.2-4-3M12 18c2 0 3.5-1.2 4-3"/>',
   minus: '<path d="M5 12h14"/>',
+  grip: '<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };

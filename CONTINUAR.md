@@ -7,13 +7,13 @@ App pessoal de rotina, hábitos e autocuidado (PWA em português do Brasil), usa
 Roda como **plugin do WordPress** (endereço `seusite/minha-rotina/`), que também faz a sincronização entre aparelhos e a ligação com o Google Agenda.
 Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 
-- Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/kind-ritchie-3i0rat`**.
-- Versão atual: app `APP_VERSION = 61` (`js/config.js`), cache do service worker `minharotina-v61` (`sw.js`), plugin **1.16.1** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/serene-bardeen-0zh7iw`**.
+- Versão atual: app `APP_VERSION = 62` (`js/config.js`), cache do service worker `minharotina-v62` (`sw.js`), plugin **1.17.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
 
 ## Como entregar uma mudança (sempre igual)
 1. Fazer a mudança e testar (veja "Testes").
 2. **Subir as três versões juntas**: `APP_VERSION` +1, `CACHE` do `sw.js` +1, plugin (as duas linhas do PHP). Se arquivo JS novo, incluir na lista `ASSETS` do `sw.js`.
-3. Commit em português e push no ramo `claude/kind-ritchie-3i0rat`.
+3. Commit em português e push no ramo `claude/serene-bardeen-0zh7iw`.
 4. Gerar o zip do plugin: `bash wordpress/build.sh <pasta-de-saída>` → `minha-rotina.zip`. Enviar o zip para a usuária.
 5. Explicar em português simples o que mudou e como atualizar: WordPress → Plugins → Adicionar novo → Enviar plugin → **Substituir o atual**; no celular, Mais → Atualizar o app.
 
@@ -26,6 +26,7 @@ Nunca fazer commit de backup com dados pessoais (`*.json` de backup, `includes/b
 - `js/store.js`: estado único em `localStorage` (`minharotina.v1`), `save()`, `migrate()` (ajustes de versões antigas — adicionar migração aqui quando mudar formato/abas).
 - `js/defaults.js`: estado inicial, `TAB_DEFS` (abas possíveis), `CARD_NAMES`/`defaultHome` (cards da tela inicial), frases, ícones por categoria.
 - `js/ui.js`: `A` (ações de clique `data-act`), `C` (ações de mudança `data-change`), `sheet()` (janela de baixo), `toast()`, `rerender()`.
+- `js/drag.js`: gestos. Mudar a ordem = `<ul data-sort="nome">` + `<li data-si>` com `dragHandle()` + `S.nome = (el) => lista`; deslizar a linha = `.swipe` com `.sw-body` e `swipeActs()`. Não usar setas ↑↓ (a usuária pediu para tirar).
 - `js/icons.js`: **todo emoji vira ícone de contorno** (mapa `EMOJI` → desenho em `P`). Emoji novo precisa entrar no mapa, senão aparece colorido (a usuária não quer emoji colorido).
 - `js/sync.js`: sincroniza celular e PC pelo WordPress (REST `/minha-rotina/v1/dados`, vence a mudança mais recente; recarrega a página se a chave de segurança do WP vencer).
 - Telas: `view-today.js` (Hoje: saudação, quadrados, cards, rotina do dia com Checklist, Editar/Adicionar), `view-care.js` (treino, skincare, cabelo), `view-reading.js` (leitura + caderno + pomodoro), `view-study.js` (estudo e inglês + pomodoro), `view-cycle.js`/`cycle.js` (ciclo menstrual, previsão e atraso), `view-meds.js` (remédios), `view-finance.js`/`finance.js`/`finance-import.js` (finanças, leitor de fotos/arquivos, regra de nomes no extrato), `view-goals.js` (metas + desafio de 20 dias), `view-sleep.js` (sono), `view-streaks.js` (sequências, dentro do Relatório), `view-report.js` (relatório), `view-agenda.js` (agenda), `view-diet.js`/`foods.js` (dieta), `view-points.js` (calculadora de pontos), `view-more.js` (menu Mais, abas, tela inicial, backup, rotina fixa, treinos).
@@ -36,15 +37,16 @@ Nunca fazer commit de backup com dados pessoais (`*.json` de backup, `includes/b
 - `uninstall.php` limpa opções e dados.
 
 ## Funções atuais (resumo)
-Hoje (rotina, checklist, água, cards configuráveis), Agenda em grade do mês (sincronizada com o Google Agenda; criar/editar pelo app, só Aniversários para ver), Metas e desafio, Sono (classifica pela meta, resumo em barra), Ciclo (previsão, "prevista para hoje", "atrasada X dias", recalcula pelos registros), Remédios, Treinos (dias de academia, trocar treino só no dia), Skincare, Cabelo, Leitura (caderno), Estudo e Inglês (pomodoro com zerar), Finanças (manual + leitor de foto/PDF/CSV/OFX grátis; "Edy e Rebeca" = metade, só "Rebeca" conta), Relatório (com sequências e dias de pausa), Dieta (meta de calorias por peso/altura/idade/atividade, 194 alimentos, medidas em g/kg/ml/L/colheres/xícara/unidade, cadastrar e **editar** alimentos, editar nome do lançado), Calculadora de pontos (a cada X US$ ou R$ = Y pontos + cotação).
+Hoje (rotina, checklist, água, cards configuráveis), Agenda em grade do mês (sincronizada com o Google Agenda; criar/editar pelo app, só Aniversários para ver), Metas e desafio, Sono (classifica pela meta, resumo em barra), Ciclo (previsão, "prevista para hoje", "atrasada X dias", recalcula pelos registros), Remédios, Treinos (dias de academia, trocar treino só no dia), Skincare, Cabelo, Leitura (caderno), Estudo e Inglês (pomodoro com zerar), Finanças (Visão geral com cartões, rosca e 6 meses; Movimentações; Orçamento; despesa **fixa** = lançamento com `billId` ligado a `finance.bills`, repete todo mês; **variável** = só uma vez; metas de dinheiro vêm de `state.goals` tipo `economia`; manual + leitor de foto/PDF/CSV/OFX grátis; "Edy e Rebeca" = metade, só "Rebeca" conta), Relatório (com sequências e dias de pausa), Dieta (meta de calorias por peso/altura/idade/atividade, 194 alimentos, medidas em g/kg/ml/L/colheres/xícara/unidade, cadastrar e **editar** alimentos, editar nome do lançado), Calculadora de pontos (a cada X US$ ou R$ = Y pontos + cotação).
 
 ## O que a usuária pediu para TIRAR (não colocar de volta sem ela pedir)
-IA paga nas Finanças · aba Looks · scanner da Dieta (prato e tabela) · cardápio pronto da Dieta · revisão semanal · frases com autor · tela própria de Sequências (fica no Relatório) · "+ Adicionar" no quadro do dia da Agenda.
+IA paga nas Finanças · aba Looks · scanner da Dieta (prato e tabela) · cardápio pronto da Dieta · revisão semanal · frases com autor · tela própria de Sequências (fica no Relatório) · "+ Adicionar" no quadro do dia da Agenda · aba Contas nas Finanças · link Editar no topo da Rotina do dia (agora desliza a tarefa) · setas de mudar a ordem.
 
 ## Preferências da usuária
 - Tudo em português do Brasil, explicações simples, passo a passo quando ela precisa fazer algo.
 - Nada pago. Se algo precisar de serviço externo, avisar antes, preferir opção grátis.
 - Sugestões só com aprovação dela.
+- Sempre testar no celular e no PC e mandar imagens de como ficou.
 - Visual: ícones de contorno (sem emoji colorido), rosa/roxo/azul.
 - Não expor dados pessoais dela (backup tem ciclo, remédios etc.).
 

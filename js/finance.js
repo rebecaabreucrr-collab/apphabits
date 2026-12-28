@@ -22,17 +22,52 @@ export const ym = (k) => k.slice(0, 7);
 export const entryMonth = (e) => ym(e.status === 'pendente' && e.due ? e.due : e.date);
 export const isLate = (e, today = dateKey()) => e.status === 'pendente' && e.due && e.due < today;
 
-/** cria os lançamentos das contas fixas do mês (uma vez por mês) */
+/* Despesa fixa = um lançamento ligado a um "modelo" em F().bills, que se repete todo mês. */
+export const isFixed = (e) => e.kind === 'despesa' && !!e.billId;
+export const billOf = (e) => F().bills.find((b) => b.id === e.billId) || null;
+/** mês a que a despesa fixa se refere (não muda se ela for paga adiantada) */
+export const billMonth = (e) => e.billMonth || ym(e.due || e.date);
+const dueIn = (month, day) => { const [y, m] = month.split('-').map(Number); return `${month}-${pad(Math.min(Number(day) || 1, new Date(y, m, 0).getDate()))}`; };
+
+/** transforma um lançamento em despesa fixa: repete nos próximos meses */
+export function makeFixed(e) {
+  const month = entryMonth(e);
+  const b = { id: uid(), desc: e.desc, amount: e.amount, cat: e.cat, day: Number((e.due || e.date).slice(8)), kind: 'despesa', active: true, start: month > thisMonth() ? month : thisMonth() };
+  F().bills.push(b); e.billId = b.id; e.billMonth = month;
+  save();
+}
+/** leva valor, nome, categoria e dia do lançamento para os próximos meses */
+export function updateFixed(e) {
+  const b = billOf(e); if (!b) return;
+  Object.assign(b, { desc: e.desc, amount: e.amount, cat: e.cat, day: Number((e.status === 'pendente' && e.due ? e.due : `x-x-${b.day}`).split('-')[2]) });
+  for (const q of F().entries) if (q.billId === b.id && q !== e && q.status === 'pendente' && billMonth(q) > billMonth(e)) {
+    Object.assign(q, { desc: b.desc, amount: b.amount, cat: b.cat, due: dueIn(billMonth(q), b.day), date: dueIn(billMonth(q), b.day) });
+  }
+  save();
+}
+/** para de repetir: apaga o modelo e o que ainda estava a pagar depois deste mês */
+export function stopFixed(e) {
+  F().entries = F().entries.filter((q) => !(q.billId === e.billId && q !== e && q.status === 'pendente' && billMonth(q) > billMonth(e)));
+  F().bills = F().bills.filter((b) => b.id !== e.billId);
+  save();
+}
+/** apaga só a deste mês, sem ela voltar sozinha */
+export function skipFixed(e) {
+  const b = billOf(e); if (b) (b.skip ||= []).push(billMonth(e));
+  F().entries = F().entries.filter((q) => q !== e);
+  save();
+}
+
+/** cria os lançamentos das despesas fixas do mês (uma vez por mês) */
 export function ensureBills(month) {
   let changed = false;
+  for (const e of F().entries) if (e.billId && !e.billMonth) { e.billMonth = billMonth(e); changed = true; }
   for (const b of F().bills) {
-    if (!b.active || (b.start && month < b.start)) continue;
-    if (F().entries.some((e) => e.billId === b.id && entryMonth(e) === month)) continue;
-    const [y, m] = month.split('-').map(Number);
-    const last = new Date(y, m, 0).getDate();
-    const due = `${month}-${pad(Math.min(Number(b.day) || 1, last))}`;
+    if (!b.active || (b.start && month < b.start) || b.skip?.includes(month)) continue;
+    if (F().entries.some((e) => e.billId === b.id && billMonth(e) === month)) continue;
+    const due = dueIn(month, b.day);
     F().entries.push({ id: uid(), kind: b.kind || 'despesa', amount: b.amount, date: due, due, desc: b.desc, cat: b.cat,
-      status: 'pendente', note: 'Conta fixa', billId: b.id, src: 'fixa' });
+      status: 'pendente', note: '', billId: b.id, billMonth: month, src: 'fixa' });
     changed = true;
   }
   if (changed) save();

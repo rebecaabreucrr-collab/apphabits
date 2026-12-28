@@ -1,4 +1,5 @@
 // Treino do dia, Skincare, Cronograma capilar e Produtos.
+import { S, dragHandle, trashBtn } from './drag.js';
 import { state, save } from './store.js';
 import { esc, dateKey, fmtLong, fmtRel, fmtShort, WD_FULL, weekday, uid, diffDays, addDays } from './utils.js';
 import { A, C, ui, check, sheet, closeSheet, go, rerender, toast, empty, pageHead, bar, opt, confirmSheet } from './ui.js';
@@ -173,15 +174,14 @@ function renderSkincareEdit() {
       <button class="link" data-act="skinStep" data-r="${key}">+ Passo</button></div>
       <label class="toggle-row"><span><b>Fazer esta rotina</b></span>
         <input type="checkbox" class="switch" data-change="skinActive" data-r="${key}" ${skinActive(key) ? 'checked' : ''}></label>
-      ${r.steps.length ? `<ol class="list steps">${r.steps.map((s, i) => `<li>
+      ${r.steps.length ? `<ol class="list steps" data-sort="skin" data-r="${key}">${r.steps.map((s, i) => `<li data-si>${dragHandle(productName(s.productId))}
         <span class="t-icon skin-ic" data-act="skinStep" data-r="${key}" data-s="${s.id}">${s.icon || '✨'}</span>
         <div class="grow" data-act="skinStep" data-r="${key}" data-s="${s.id}"><small class="step-n">Passo ${i + 1}</small><b>${esc(productName(s.productId))}</b><small>${esc(s.how)}</small></div>
-        <div class="reorder"><button class="icon-btn sm" data-act="skinMove" data-r="${key}" data-i="${i}" data-n="-1" aria-label="Subir">↑</button>
-        <button class="icon-btn sm" data-act="skinMove" data-r="${key}" data-i="${i}" data-n="1" aria-label="Descer">↓</button></div>
+        ${trashBtn('skinDel', `data-r="${key}" data-s="${s.id}"`, 'Excluir passo')}
       </li>`).join('')}</ol>` : '<p class="muted">Nenhum passo ainda.</p>'}</section>`;
   };
   return `${pageHead('Passos do skincare', '#/cuidados')}
-    <p class="sub">Defina os produtos e a forma de aplicar. Toque num passo para editar.</p>${block('am')}${block('pm')}`;
+    <p class="sub">Defina os produtos e a forma de aplicar. Toque num passo para editar e arraste pelos pontinhos para mudar a ordem.</p>${block('am')}${block('pm')}`;
 }
 A.skinStep = (el) => {
   const r = el.dataset.r; const steps = state.skincare[r].steps;
@@ -204,10 +204,10 @@ A.skinStep = (el) => {
     },
   });
 };
-A.skinMove = (el) => {
-  const steps = state.skincare[el.dataset.r].steps; const i = Number(el.dataset.i); const j = i + Number(el.dataset.n);
-  if (j < 0 || j >= steps.length) return;
-  [steps[i], steps[j]] = [steps[j], steps[i]]; save(); rerender();
+S.skin = (el) => state.skincare[el.dataset.r].steps;
+A.skinDel = (el) => {
+  const r = state.skincare[el.dataset.r], s = r.steps.find((x) => x.id === el.dataset.s);
+  confirmSheet('Excluir passo?', `"${productName(s.productId)}" sai da rotina ${el.dataset.r === 'am' ? 'da manhã' : 'da noite'}. O produto continua cadastrado.`, 'Excluir', () => { r.steps = r.steps.filter((x) => x !== s); save(); });
 };
 
 /* ================= CABELO ================= */
@@ -307,10 +307,8 @@ function renderHairEdit() {
   </section>
   <section class="card"><div class="card-head"><h2>Ciclo de máscaras</h2><span class="small muted">≈ ${perMonth.toFixed(1)} reconstruções/mês</span></div>
     <p class="small muted">A cada lavagem o app usa a próxima máscara desta lista e depois recomeça.</p>
-    <ol class="list cycle">${h.cycle.map((m, i) => `<li><span class="badge bg-soft-${MASKS[m].color}">${MASKS[m].icon} ${MASKS[m].label}</span><span class="grow"></span>
-      <button class="icon-btn sm" data-act="cycleMove" data-i="${i}" data-n="-1" aria-label="Subir">↑</button>
-      <button class="icon-btn sm" data-act="cycleMove" data-i="${i}" data-n="1" aria-label="Descer">↓</button>
-      <button class="icon-btn sm" data-act="cycleDel" data-i="${i}" aria-label="Remover">✕</button></li>`).join('')}</ol>
+    <ol class="list cycle" data-sort="hairCycle">${h.cycle.map((m, i) => `<li data-si>${dragHandle(MASKS[m].label)}<span class="badge bg-soft-${MASKS[m].color}">${MASKS[m].icon} ${MASKS[m].label}</span><span class="grow"></span>
+      ${trashBtn('cycleDel', `data-i="${i}"`, `Tirar ${MASKS[m].label} do ciclo`)}</li>`).join('')}</ol>
     <div class="row gap wrap">${Object.entries(MASKS).map(([k, m]) => `<button class="btn small ghost" data-act="cycleAdd" data-m="${k}">+ ${m.icon} ${m.label}</button>`).join('')}</div>
   </section>
   <section class="card"><h2>Produtos de cada passo</h2>
@@ -319,10 +317,9 @@ function renderHairEdit() {
     ${Object.entries(MASKS).map(([k, m]) => prodGroup(`${m.icon} Máscara de ${m.label.toLowerCase()}`, asList(h.maskProducts[k]), 'mask', k)).join('')}
   </section>
   <section class="card"><div class="card-head"><h2>Passos da lavagem</h2><button class="link" data-act="hairStepEdit">+ Passo</button></div>
-    <ol class="list steps">${h.steps.map((s, i) => `<li><div class="grow" data-act="hairStepEdit" data-s="${s.id}"><b>${esc(s.label)}</b>
+    <ol class="list steps" data-sort="hairSteps">${h.steps.map((s) => `<li data-si>${dragHandle(s.label)}<div class="grow" data-act="hairStepEdit" data-s="${s.id}"><b>${esc(s.label)}</b>
       <small>${s.when === 'mask' ? 'produto conforme a máscara do dia' : asList(s.productIds).map((x) => esc(productName(x))).join(' / ') || 'nenhum produto'} · ${whenLabel[s.when]}</small></div>
-      <div class="reorder"><button class="icon-btn sm" data-act="hairStepMove" data-i="${i}" data-n="-1" aria-label="Subir">↑</button>
-      <button class="icon-btn sm" data-act="hairStepMove" data-i="${i}" data-n="1" aria-label="Descer">↓</button></div></li>`).join('')}</ol>
+      ${trashBtn('hairStepDel', `data-s="${s.id}"`, `Excluir ${s.label}`)}</li>`).join('')}</ol>
   </section>`;
 }
 C.hairInterval = (el) => { state.hair.interval = Number(el.value); save(); rerender(); };
@@ -372,8 +369,12 @@ A.prodNew = (el) => {
 A.newHairProduct = () => productSheet(undefined, { category: 'cabelo' });
 A.cycleAdd = (el) => { state.hair.cycle.push(el.dataset.m); save(); rerender(); };
 A.cycleDel = (el) => { if (state.hair.cycle.length <= 1) return toast('O ciclo precisa de ao menos 1 máscara'); state.hair.cycle.splice(Number(el.dataset.i), 1); save(); rerender(); };
-A.cycleMove = (el) => { const c = state.hair.cycle; const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; save(); rerender(); };
-A.hairStepMove = (el) => { const c = state.hair.steps; const i = Number(el.dataset.i), j = i + Number(el.dataset.n); if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; save(); rerender(); };
+S.hairCycle = () => state.hair.cycle;
+S.hairSteps = () => state.hair.steps;
+A.hairStepDel = (el) => {
+  const s = state.hair.steps.find((x) => x.id === el.dataset.s);
+  confirmSheet('Excluir passo?', `"${s.label}" sai dos passos da lavagem.`, 'Excluir', () => { state.hair.steps = state.hair.steps.filter((x) => x !== s); save(); });
+};
 A.hairStepEdit = (el) => {
   const steps = state.hair.steps; const s = steps.find((x) => x.id === el.dataset.s);
   sheet(s ? 'Editar passo' : 'Novo passo', `<form class="form">
