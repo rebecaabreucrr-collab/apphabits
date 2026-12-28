@@ -8,7 +8,7 @@ Roda como **plugin do WordPress** (endereço `seusite/minha-rotina/`), que tamb�
 Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 
 - Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/serene-bardeen-0zh7iw`**.
-- Versão atual: app `APP_VERSION = 69` (`js/config.js`), cache do service worker `minharotina-v69` (`sw.js`), plugin **1.21.1** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- Versão atual: app `APP_VERSION = 70` (`js/config.js`), cache do service worker `minharotina-v70` (`sw.js`), plugin **1.22.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
 
 ## Como entregar uma mudança (sempre igual)
 1. Fazer a mudança e testar (veja "Testes").
@@ -29,6 +29,7 @@ Nunca fazer commit de backup com dados pessoais (`*.json` de backup, `includes/b
 - `js/invest.js` (contas) e `js/view-invest.js` (tela): Finanças → Poupança. Dados em `finance.invest`, **nunca** entram em receitas/despesas. Cada depósito é um lote com data própria (IR regressivo, IOF < 30 dias, poupança no aniversário). Mudar taxa vale daqui para frente (`rates` com histórico e `item.past`). Taxas atuais: Banco Central, pela rota REST `/taxas` do plugin.
 - Tela **Mais** enxuta: "Outras telas" mostra só o que não está na barra de baixo (não repetir); Configurações = Aparência, Tela Hoje, Barra de baixo, Backup e conta. Em Tela Hoje as opções ficam dentro de cada bloco (`BLOCK_OPTS`). Meta de água: no cartão de água e em Tela Hoje → Água. Skincare, cabelo e produtos se configuram em Cuidados.
 - Metas = quadro tipo Trello (`view-goals.js` + arrastar em `js/goal-board.js`): coluna = mês de `g.deadline`, mais Atrasadas, Sem mês e Alcançadas. Capa em `g.cover`: foto reduzida (`data:`, até ~60 mil caracteres, porque vai no localStorage e na sincronização) ou `cor:<nome>`. Conclusão real em `g.doneOn`.
+- Extrato (`finance-import.js` + `reviewSheet`): lista enxuta, toque para mudar. Texto do banco fica em `entry.orig`; "do seu jeito" = `finance.rules` (`tipo|ruleKey(orig)` → nome e categoria). `entry.bank` evita repetir ao subir o mesmo extrato; se bater com uma conta a pagar (mesmo valor, até 10 dias), marca essa conta como paga. PDF com senha: pede e não guarda.
 - `js/back.js`: botão "Voltar" (só essa palavra, sem o nome da aba) no topo de toda tela (desenhado pelo `app.js`), com a tela em que ela estava antes. Ao excluir o item da própria tela, sair com `leave()` e não `go()`.
 - `js/drag.js`: gestos. Mudar a ordem = `<ul data-sort="nome">` + `<li data-si>` com `dragHandle()` + `S.nome = (el) => lista`; deslizar a linha = `.swipe` com `.sw-body` e `swipeActs()`. Não usar setas ↑↓ (a usuária pediu para tirar).
 - `js/icons.js`: **todo emoji vira ícone de contorno** (mapa `EMOJI` → desenho em `P`). Emoji novo precisa entrar no mapa, senão aparece colorido (a usuária não quer emoji colorido).

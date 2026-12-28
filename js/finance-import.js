@@ -2,7 +2,7 @@
 // Foto: Tesseract.js (reconhecimento de texto). PDF: PDF.js. Extrato: CSV e OFX.
 import { state } from './store.js';
 import { dateKey } from './utils.js';
-import { cats } from './finance.js';
+import { cats, ruleKey, ruleFor, isFixed, niceDesc, titleCase } from './finance.js';
 
 const LIB = new URL('../lib/', import.meta.url).href;
 const loaded = {};
@@ -40,12 +40,13 @@ export async function prepImage(file) {
 }
 
 /* ---------------- PDF ---------------- */
-async function pdfText(file, progress) {
+async function pdfText(file, progress, password) {
   progress?.('Abrindo o PDF…', 0.05);
   const pdfjs = await import(LIB + 'pdfjs/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = LIB + 'pdfjs/pdf.worker.min.mjs';
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const n = Math.min(doc.numPages, 15);
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), ...(password ? { password } : {}) }).promise
+    .catch((e) => { throw e?.name === 'PasswordException' ? Object.assign(new Error(password ? 'A senha não abriu o PDF' : 'Esse PDF tem senha'), { needPassword: true }) : new Error('Não consegui abrir esse PDF'); });
+  const n = Math.min(doc.numPages, 40);
   let out = '';
   for (let p = 1; p <= n; p++) {
     const page = await doc.getPage(p);
@@ -109,7 +110,7 @@ const KEYWORDS = [
 /** sugere a categoria: primeiro pelo que você já lançou antes, depois por palavras-chave */
 const GENERIC = new Set(['compra', 'compras', 'cartao', 'debito', 'credito', 'pagamento', 'pagto', 'recebido', 'recebida', 'enviado', 'transferencia',
   'boleto', 'fatura', 'ltda', 'eireli', 'mei', 'servicos', 'comercio', 'brasil', 'paulo', 'janeiro', 'horizonte', 'belo', 'santo', 'santa', 'distribuicao',
-  'loja', 'lojas', 'online', 'parcela', 'conta', 'valor', 'total', 'mercadopago', 'pagseguro', 'stone', 'cielo', 'getnet', 'nubank', 'banco', 'para']);
+  'loja', 'lojas', 'enviada', 'pelo', 'efetuado', 'movimentacao', 'online', 'parcela', 'conta', 'valor', 'total', 'mercadopago', 'pagseguro', 'stone', 'cielo', 'getnet', 'nubank', 'banco', 'para']);
 const keyWords = (s) => norm(s).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3 && !GENERIC.has(w) && !/^\d+$/.test(w));
 export function guessCat(desc, kind, text = '') {
   const d = norm(desc); const words = keyWords(desc);
@@ -144,7 +145,6 @@ function firstName(lines) {
   }
   return '';
 }
-const titleCase = (s) => s.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
 function valueNear(lines, re) {
   for (let i = 0; i < lines.length; i++) if (re.test(norm(lines[i]))) {
     const v = moneysIn(lines[i]).concat(moneysIn(lines[i + 1] || ''));
@@ -200,29 +200,34 @@ export function parseDocText(text) {
 }
 
 /* ---------------- extratos ---------------- */
+const stLine = (v, orig, date, note, raw) => ({ kind: v < 0 ? 'despesa' : 'receita', amount: Math.abs(v), desc: niceDesc(orig), orig: orig.replace(/\s+/g, ' ').trim().slice(0, 120), date, status: 'pago', due: '', note, raw });
+
 export function parseOFX(text) {
   const out = [];
   for (const b of String(text).split(/<STMTTRN>/i).slice(1)) {
     const tag = (n) => (b.match(new RegExp(`<${n}>([^<\\r\\n]*)`, 'i')) || [])[1]?.trim() || '';
     const v = toNumber(tag('TRNAMT').replace(',', '.').includes('.') ? tag('TRNAMT').replace(',', '.') : tag('TRNAMT'));
-    if (!v) continue;
+    const orig = tag('MEMO') || tag('NAME') || 'Movimentação';
+    if (!v || /^saldo/i.test(orig)) continue;
     const d = tag('DTPOSTED'); const date = /^\d{8}/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : dateKey();
-    const desc = titleCase((tag('MEMO') || tag('NAME') || 'Movimentação').slice(0, 40));
-    out.push({ kind: v < 0 ? 'despesa' : 'receita', amount: Math.abs(v), desc, date, status: 'pago', due: '', note: 'extrato', raw: `${tag('MEMO')} ${tag('NAME')}` });
+    out.push(stLine(v, orig, date, 'extrato', `${tag('MEMO')} ${tag('NAME')}`));
   }
   return out;
 }
 export function parseCSV(text) {
-  const rows = String(text).split(/\r?\n/).filter((l) => l.trim());
+  const rows = String(text).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
   if (rows.length < 2) return [];
-  const sep = (rows[0].match(/;/g) || []).length >= (rows[0].match(/,/g) || []).length ? ';' : ',';
-  const split = (l) => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map((x) => x.trim()); };
-  let hi = rows.findIndex((r) => /data|date/i.test(r) && /valor|value|amount|debito|credito/i.test(r));
+  let hi = rows.findIndex((r) => /data|date/i.test(r) && /valor|value|amount|d[eé]bito|cr[eé]dito/i.test(r));
   if (hi < 0) hi = 0;
+  const cnt = (ch) => rows[hi].split(ch).length;
+  const sep = [';', '\t', ','].reduce((a, ch) => (cnt(ch) > cnt(a) ? ch : a));
+  const split = (l) => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map((x) => x.trim()); };
   const head = split(rows[hi]).map(norm);
   const col = (re) => head.findIndex((h) => re.test(h));
   const cD = col(/data|date/), cDesc = col(/descri|historico|lancamento|memo|estabelec|title|titulo/), cV = col(/^valor|value|amount|quantia/),
     cDeb = col(/debito|saida/), cCred = col(/credito|entrada/);
+  // fatura de cartão (ex.: Nubank "date,title,amount"): compra vem positiva
+  const isCard = (col(/^title$/) >= 0 && col(/^amount$/) >= 0) || /fatura/.test(norm(rows.slice(0, hi + 1).join(' ')));
   const out = [];
   for (const r of rows.slice(hi + 1)) {
     const c = split(r);
@@ -230,50 +235,70 @@ export function parseCSV(text) {
     if (!v && cDeb >= 0 && toNumber(c[cDeb])) v = -Math.abs(toNumber(c[cDeb]));
     if (!v && cCred >= 0 && toNumber(c[cCred])) v = Math.abs(toNumber(c[cCred]));
     if (!v) continue;
-    const dm = (c[cD] || '').match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/) || (c[cD] || '').match(/(\d{4})-(\d{2})-(\d{2})/);
-    const date = dm ? (dm[1].length === 4 ? `${dm[1]}-${dm[2]}-${dm[3]}` : toDate(dm[1], dm[2], dm[3])) : dateKey();
-    if (/saldo/i.test(c[cDesc] || '')) continue;
-    out.push({ kind: v < 0 ? 'despesa' : 'receita', amount: Math.abs(v), desc: titleCase((c[cDesc] || 'Movimentação').slice(0, 40)), date: date || dateKey(), status: 'pago', due: '', note: 'extrato', raw: r });
+    const dm = (c[cD] || '').match(/(\d{4})-(\d{2})-(\d{2})/) || (c[cD] || '').match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
+    const date = dm ? (dm[1].length === 4 ? `${dm[1]}-${dm[2]}-${dm[3]}` : toDate(dm[1], dm[2], dm[3])) : null;
+    if (!date || /^\s*saldo/i.test(c[cDesc] || '')) continue;
+    out.push(stLine(isCard ? -v : v, c[cDesc] || 'Movimentação', date, isCard ? 'fatura' : 'extrato', r));
   }
   return out;
 }
 
 /* ---------------- extrato ou fatura em PDF/foto: uma linha = um lançamento ---------------- */
 const MES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+const DAY_MONTH = /(?:^|\s)(\d{1,2})\s*(?:de\s*)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?:eiro|ereiro|co|il|o|ho|osto|embro|ubro)?\b\.?(?:\s*(?:de\s*)?(20\d{2})\b)?/i;
 function lineDate(line) {
   const full = datesIn(line)[0]; if (full) return full;
   const today = dateKey(); const y = Number(today.slice(0, 4));
   const fix = (d) => (d && d > today ? `${y - 1}${d.slice(4)}` : d); // dd/mm sem ano: no futuro = ano passado
-  let m = line.match(/(?:^|\s)(\d{1,2})[/.-](\d{1,2})(?![/.-]?\d)/);
+  let m = line.match(/(?:^|\s)(\d{1,2})[/.-](\d{1,2})(?![/.,-]?\d)/);
   if (m) return fix(toDate(m[1], m[2], y));
-  m = norm(line).match(/(?:^|\s)(\d{1,2})\s*(?:de\s*)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\b/);
-  if (m) return fix(toDate(m[1], MES[m[2]], y));
+  m = norm(line).match(DAY_MONTH);
+  if (m) return m[3] ? toDate(m[1], MES[m[2]], m[3]) : fix(toDate(m[1], MES[m[2]], y));
   return null;
 }
+const stripLine = (line) => line.replace(/[+-]?\s*(?:R\$\s*)?[+-]?\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}\s*[-+]?/g, ' ').replace(DATE, ' ').replace(/(?:^|\s)[A-Z]?\d{1,2}[/.-]\d{1,2}(?=\s|$)/g, ' ')
+  .replace(new RegExp(DAY_MONTH.source, 'gi'), ' ').replace(/\s[DC]\s*$/, ' ').replace(/R\$/g, ' ').replace(/\s+/g, ' ').trim();
+const VAL = /([+-])?\s*(?:R\$\s*)?([+-])?\s*((?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|\d+\.\d{2}(?!\d))\s*(-(?=\s|$)|[DC]\b)?/g;
+/** valores da linha, com sinal: "-10,00", "- R$ 10,00", "10,00-", "10,00 D" (signed = o sinal veio escrito) */
+const signedIn = (line) => [...line.matchAll(VAL)].map((m) => { const neg = m[1] === '-' || m[2] === '-' || m[4] === '-' || m[4] === 'D'; const v = toNumber(m[3]); return { v: neg ? -v : v, signed: neg || m[1] === '+' || m[2] === '+' || m[4] === 'C' }; }).filter((x) => x.v);
+const TYPE_RE = /^(transfer|compra|pagamento|pix|ted|doc|aplicacao|resgate|deposito|boleto|estorno|debito|credito|saque|tarifa|rendimento)/;
+const IN_RE = /recebid|salario|deposito|estorno|rendimento|resgate|credito em conta|reembolso|ted recebida/;
 export function parseStatement(text) {
   const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const cfg = state.finance.names || {};
   const nameRe = [cfg.me, cfg.partner].filter(Boolean).map((n) => new RegExp(`\\b${norm(n).trim()}`));
-  const isCard = /fatura|cartao de credito|limite de credito|total da fatura/.test(norm(text));
-  const out = []; let owner = '';
+  const all = norm(text);
+  const isCard = /fatura|cartao de credito|limite de credito|total da fatura/.test(all) && !/total de (entradas|saidas)|extrato (da|de) conta/.test(all);
+  const saldoCol = lines.some((l) => /\b(valor|debito|credito)\b.*\bsaldo\b/.test(norm(l)) && !signedIn(l).length);
+  const grouped = /total de (entradas|saidas)/.test(all);
+  const hasSigns = lines.some((l) => signedIn(l).some((x) => x.v < 0));
+  const out = []; let owner = '', day = null, sect = 0, prev = '';
   for (const line of lines) {
-    const vals = [...line.matchAll(MONEY)].map((m) => m[1]);
-    const date = lineDate(line);
+    const n = norm(line), vals = signedIn(line), own = lineDate(line);
+    // extrato agrupado por dia: a data e "Total de entradas/saídas" vêm no título
+    if (own && (/total de (entradas|saidas)|saldo do dia/.test(n) || (!vals.length && stripLine(line).length < 4))) { day = own; if (!/total de/.test(n)) sect = 0; }
+    if (/total de entradas/.test(n)) { sect = 1; prev = ''; continue; }
+    if (/total de saidas/.test(n)) { sect = -1; prev = ''; continue; }
+    const date = own || day;
     if (!vals.length || !date) {
       // cabeçalho de seção (ex.: "REBECA ABREU - final 1234") vale para as linhas de baixo
-      if (!vals.length && nameRe.some((re) => re.test(norm(line)))) owner = line;
+      if (!vals.length && nameRe.some((re) => re.test(n))) owner = line;
+      if (!vals.length) prev = TYPE_RE.test(n) ? line : '';
       continue;
     }
-    if (/saldo|total|vencimento|limite|pagamento minimo|valor minimo|juros|encargos|cotacao|iof previsto/.test(norm(line))) continue;
-    const raw = vals[vals.length - 1]; let v = toNumber(raw);
-    if (/\bD\b\s*$/.test(line)) v = -Math.abs(v); else if (/\bC\b\s*$/.test(line)) v = Math.abs(v);
-    const kind = isCard ? (v < 0 || /estorno|credito de|pagamento recebido/.test(norm(line)) ? 'receita' : 'despesa') : (v < 0 ? 'despesa' : 'receita');
-    let desc = line.replace(MONEY, ' ').replace(DATE, ' ').replace(/(?:^|\s)\d{1,2}[/.-]\d{1,2}(?=\s|$)/g, ' ')
-      .replace(/(?:^|\s)\d{1,2}\s*(?:de\s*)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\b/gi, ' ').replace(/\s[DC]\s*$/, ' ').replace(/R\$/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!desc || desc.length < 2) desc = 'Movimentação';
-    out.push({ kind, amount: Math.abs(v), desc: titleCase(desc.slice(0, 40)), date, status: 'pago', due: '', note: isCard ? 'fatura' : 'extrato', raw: `${line} ${owner}` });
+    if (/\bsaldo\b|\btotal\b|vencimento|\blimite\b|pagamento minimo|valor minimo|\bjuros\b|encargos|cotacao|iof previsto/.test(n)) continue;
+    let { v, signed } = vals[saldoCol && vals.length > 1 ? vals.length - 2 : vals.length - 1];
+    // texto comprido quebra em duas linhas: o começo ("Transferência recebida…") fica na de cima
+    let label = stripLine(line); if (prev && !TYPE_RE.test(norm(label))) label = `${prev} ${label}`.trim();
+    prev = ''; if (label.length < 2) label = 'Movimentação';
+    if (isCard) v = v < 0 || /estorno|credito de|pagamento recebido/.test(n) ? Math.abs(v) : -Math.abs(v);
+    else if (!signed) {
+      if (grouped && sect) v = sect * Math.abs(v);
+      else if (!hasSigns) v = IN_RE.test(n) && !/enviad/.test(n) ? Math.abs(v) : -Math.abs(v);
+    }
+    out.push(stLine(v, label, date, isCard ? 'fatura' : 'extrato', `${line} ${owner}`));
   }
-  return out.length >= 3 ? out : [];
+  return out.length >= (grouped || /\bextrato\b/.test(all) ? 1 : 3) ? out : [];
 }
 
 /* ---------------- nomes no extrato: só o meu conta; com os dois nomes, metade ---------------- */
@@ -294,8 +319,36 @@ export function applyNames(entries) {
   });
 }
 
+/* ---------------- o que já está no app ---------------- */
+/** guardar e resgatar não é gasto nem ganho: fica na aba Poupança */
+const INVEST_RE = /aplicacao (rdb|cdb|automatica|financeira|em |poup)|resgate (rdb|cdb|automatic|de |poup|fundo)|dinheiro (guardado|retirado)|(guardad|reservad)o na caixinha|tesouro direto|aplic\.? ?aut/;
+const near = (a, b) => Math.abs(new Date(a) - new Date(b)) / 86400000;
+export const bankId = (e) => `${e.date}|${e.kind}|${e.amount}|${ruleKey(e.orig)}`;
+export function matchExisting(entries) {
+  const used = new Set();
+  const take = (fn) => { const f = state.finance.entries.find((q) => !used.has(q.id) && fn(q)); if (f) used.add(f.id); return f; };
+  const st = entries.filter((e) => e.orig).map((e) => { e.bank = bankId(e); return e; });
+  // primeiro o mesmo texto do banco; depois mesmo dia e valor (lançado à mão ou vindo de outro formato de arquivo)
+  for (const e of st) if (take((q) => q.bank === e.bank)) e.dup = true;
+  for (const e of st) if (!e.dup && take((q) => (q.bank ? q.bank.startsWith(`${e.date}|${e.kind}|${e.amount}|`) : q.kind === e.kind && q.status !== 'pendente' && q.date === e.date && q.amount === e.amount))) e.dup = true;
+  for (const e of st) {
+    if (e.dup) { e.include = false; continue; }
+    if (INVEST_RE.test(norm(e.orig))) { e.invest = true; e.include = false; continue; }
+    // pagar a fatura do cartão não é receita
+    if (e.note === 'fatura' && e.kind === 'receita' && /pagamento/.test(norm(e.orig))) { e.cardPay = true; e.include = false; continue; }
+    const p = take((q) => q.kind === e.kind && q.status === 'pendente' && q.amount === e.amount && near(q.due || q.date, e.date) <= 10);
+    if (p) { e.pays = p.id; e.desc = p.desc; e.cat = p.cat; e.wasFixed = isFixed(p); }
+  }
+  return entries;
+}
+/** bancos ainda usam o formato antigo de acentos (Windows-1252) */
+async function readText(file) {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+
 /** lê uma foto ou arquivo e devolve { entries, text } com categoria sugerida */
-export async function readFinanceFile(file, progress) {
+export async function readFinanceFile(file, progress, password = '') {
   const name = (file.name || '').toLowerCase();
   let entries = [], text = '';
   if (file.type.startsWith('image/') || /\.(jpe?g|png|heic|webp)$/.test(name)) {
@@ -303,15 +356,19 @@ export async function readFinanceFile(file, progress) {
     text = await ocr(await prepImage(file), progress);
     entries = parseStatement(text); if (!entries.length) entries = parseDocText(text);
   } else if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
-    text = await pdfText(file, progress);
+    text = await pdfText(file, progress, password);
     entries = /<STMTTRN>/i.test(text) ? parseOFX(text) : parseStatement(text);
     if (!entries.length) entries = parseDocText(text);
   } else {
-    text = await file.text();
+    text = await readText(file);
     entries = /<STMTTRN>/i.test(text) || name.endsWith('.ofx') ? parseOFX(text) : (name.endsWith('.csv') || /;|,/.test(text.split('\n')[0]) ? parseCSV(text) : (parseStatement(text).length ? parseStatement(text) : parseDocText(text)));
   }
   progress?.('Pronto!', 1);
   // em extrato (várias linhas) cada lançamento olha só a própria descrição
   entries = applyNames(entries);
-  return { text, entries: entries.map((e) => ({ ...e, cat: guessCat(e.desc, e.kind, entries.length === 1 ? text : '') })) };
+  entries = entries.map((e) => {
+    const r = e.orig && ruleFor(e); // do jeito que você ensinou da última vez
+    return r ? { ...e, desc: r.desc, cat: r.cat, known: true } : { ...e, cat: guessCat(e.desc, e.kind, entries.length === 1 && !e.orig ? text : '') };
+  });
+  return { text, entries: matchExisting(entries) };
 }

@@ -93,6 +93,30 @@ export const monthLabel = (month) => {
 export const shiftMonth = (month, n) => { const d = parseKey(month + '-01'); const x = new Date(d.getFullYear(), d.getMonth() + n, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; };
 export const thisMonth = () => ym(dateKey());
 
+/* ---------- o seu jeito: texto do banco → nome e categoria que você escolheu ---------- */
+export const titleCase = (s) => s.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+const HEAD = /^(?:(?:transfer[eê]ncia|pix|ted|doc)(?:\s+(?:enviad[oa]|recebid[oa]|transf|pel[oa]|via|de|por|pix|ted|doc))*|compra\s+(?:no|com|de|em)?\s*(?:cart[aã]o\s*(?:de)?\s*)?(?:d[eé]bito|cr[eé]dito)(?:\s+via\s+\w+)?|pagamento\s+de\s+boleto(?:\s+efetuado)?|pagamento\s+efetuado|boleto\s+pago|pay|pag\*)(?=[\s:–-]|$)\s*[-–:]*\s*/i;
+/** separa "Transferência enviada pelo Pix - FULANA - •••.123 - BANCO" em tipo e nome */
+function splitBank(orig) {
+  const t = String(orig || '').replace(/\s+/g, ' ').trim(), h = (t.match(HEAD) || [''])[0];
+  const who = t.slice(h.length).split(/\s[-–](?:\s|$)|\s•|\s\d{2,3}\.\d{3}/)[0].trim();
+  return /[a-zà-ú]{3}/i.test(who) ? { h, who } : { h: '', who: t };
+}
+/** nome curto e legível a partir do texto do banco (o original fica em orig) */
+export function niceDesc(orig) {
+  const { h, who } = splitBank(orig);
+  const pix = /pix/i.test(h), tr = pix || /transf|ted|doc/i.test(h), rec = /recebid/i.test(h);
+  return `${tr ? `${pix ? 'Pix' : 'Transferência'}${rec ? (pix ? ' recebido' : ' recebida') : ''} – ` : ''}${titleCase(who.slice(0, 40).trim())}`;
+}
+const COMMON = /^(pix|ted|doc|transf|compra|pagamento|pagto|transferencia|enviad[oa]|recebid[oa]|debito|credito|cartao|boleto|efetuad[oa]|pelo|pela|via|de|do|da|no|na|em|com|conta|movimentacao|qr|code|elo|visa|mastercard)$/;
+/** chave igual em PDF, OFX e CSV: só o nome, sem números */
+export const ruleKey = (orig = '') => splitBank(orig).who.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9*•]+/).filter((w) => w && !/[\d*•]/.test(w)).join(' ');
+/** só dá para aprender se o texto tiver algum nome além de "pix enviado" */
+export const canLearn = (orig) => ruleKey(orig).split(' ').some((w) => w.length > 2 && !COMMON.test(w));
+const ruleId = (x) => `${x.kind}|${ruleKey(x.orig)}`;
+export const ruleFor = (x) => { const r = canLearn(x.orig) && (F().rules ||= {})[ruleId(x)]; return r && F().categories.some((c) => c.id === r.cat) ? r : null; };
+export const learn = (x) => { if (canLearn(x.orig)) (F().rules ||= {})[ruleId(x)] = { desc: x.desc, cat: x.cat }; };
+
 /** adiciona lançamentos (ex.: vindos da IA), com validação básica */
 export function addEntries(list, src = 'manual') {
   const ok = [];
@@ -105,6 +129,7 @@ export function addEntries(list, src = 'manual') {
     const status = x.status === 'pendente' ? 'pendente' : 'pago';
     const due = status === 'pendente' ? (/^\d{4}-\d{2}-\d{2}$/.test(x.due || '') ? x.due : date) : '';
     const e = { id: uid(), kind, amount, date, desc: String(x.desc || '').trim() || c.name, cat: c.id, status, due, note: String(x.note || '').trim(), src };
+    if (x.orig) { e.orig = x.orig; e.bank = x.bank; }
     F().entries.push(e); ok.push(e);
   }
   save();

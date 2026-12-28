@@ -2,22 +2,24 @@
 import { state, save } from './store.js';
 import { esc, dateKey, uid, fmtShort } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, empty, opt, bar, confirmSheet, choiceSheet } from './ui.js';
-import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed } from './finance.js';
+import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed, learn, canLearn, ruleKey } from './finance.js';
 import { goalProgress } from './view-goals.js';
 import { tabInvest, investCard } from './view-invest.js';
 import { COLORS } from './defaults.js';
 import { emojiGrid } from './forms.js';
+import { iconize } from './icons.js';
 
 const TABS = { resumo: ['Visão geral', '🏠'], lanc: ['Movimentações', '💵'], poup: ['Poupança', '🐷'], orc: ['Orçamento', '🎯'] };
 
 /* ---------------- ler foto ou arquivo (grátis, no aparelho) ---------------- */
+const FILE_IN = '<input type="file" accept="application/pdf,.pdf,.csv,.ofx,.txt,text/plain,text/csv,image/*" hidden data-change="readFile">';
 function readerCard() {
   const busy = ui.readBusy;
-  return `<section class="card ai-card"><div class="ai-head"><span class="t-icon">📷</span><div><b>Ler foto ou arquivo</b>
-    <small>Foto de cupom, nota, boleto ou comprovante de Pix; PDF; ou extrato do banco (CSV/OFX). O app lê aqui mesmo no aparelho, de graça, e você confere antes de salvar.</small></div></div>
+  return `<section class="card ai-card"><div class="ai-head"><span class="t-icon">📄</span><div><b>Subir extrato ou foto</b>
+    <small>Extrato ou fatura do banco em PDF, OFX ou CSV, ou foto de cupom, boleto e Pix. O app lê aqui no aparelho e você confere antes de salvar.</small></div></div>
     ${busy ? `<div class="read-prog"><small>${esc(busy.msg)}</small>${bar(busy.v)}</div>` : `<div class="row gap wrap ai-actions">
-      <label class="btn small primary grow">📷 Foto<input type="file" accept="image/*" hidden data-change="readFile"></label>
-      <label class="btn small ghost grow">📎 Arquivo<input type="file" accept="application/pdf,.pdf,.csv,.ofx,.txt,text/plain,text/csv,image/*" hidden data-change="readFile"></label>
+      <label class="btn small primary grow">📄 Extrato${FILE_IN}</label>
+      <label class="btn small ghost grow">📷 Foto<input type="file" accept="image/*" hidden data-change="readFile"></label>
     </div>`}
     ${(() => { const n = NM(); return `<button class="names-rule" data-act="namesEdit"><span>${n.on ? `Extrato com nomes: conta só <b>${esc(n.me)}</b> · <b>${esc(n.partner)} e ${esc(n.me)}</b> = metade` : 'Regra de nomes no extrato: desligada'}</span><span class="link">Alterar</span></button>`; })()}
     </section>`;
@@ -34,10 +36,10 @@ A.namesEdit = () => {
     onSubmit: (fd) => { n.on = !!fd.get('on'); n.me = String(fd.get('me') || '').trim() || n.me; n.partner = String(fd.get('partner') || '').trim(); save(); toast('Regra de nomes salva'); },
   });
 };
-C.readFile = async (el) => {
-  const f = el.files?.[0]; el.value = '';
-  if (!f || ui.readBusy) return;
-  ui.readBusy = { msg: 'Abrindo…', v: 0.02 }; rerender();
+C.readFile = (el) => { const f = el.files?.[0]; el.value = ''; if (f) readFile(f); };
+async function readFile(f, password = '') {
+  if (ui.readBusy) return;
+  ui.readBusy = { msg: 'Abrindo…', v: 0.02 }; if (ui.finTab !== 'lanc') { ui.finTab = 'lanc'; ui.finFilter = 'todos'; } rerender();
   let last = 0;
   const progress = (msg, v) => {
     ui.readBusy = { msg, v };
@@ -47,51 +49,121 @@ C.readFile = async (el) => {
   };
   try {
     const { readFinanceFile } = await import('./finance-import.js');
-    const { entries, text } = await readFinanceFile(f, progress);
+    const { entries, text } = await readFinanceFile(f, progress, password);
     ui.readBusy = null; rerender();
     if (!entries.length) {
       toast('Não encontrei valores com certeza. Preencha o lançamento 💜');
       return entrySheet(undefined, 'despesa', text);
     }
-    reviewSheet(entries, entries.length > 1 ? `Encontrei ${entries.length} lançamentos. Confira antes de salvar 💜` : 'Encontrei este lançamento. Confira valor, data e categoria antes de salvar 💜', text);
+    reviewSheet(entries, text);
   } catch (e) {
-    ui.readBusy = null; rerender(); toast(e.message || 'Não consegui ler esse arquivo');
+    ui.readBusy = null; rerender();
+    if (e.needPassword) return passwordSheet(f, e.message);
+    toast(e.message || 'Não consegui ler esse arquivo');
   }
-};
+}
+function passwordSheet(f, msg) {
+  sheet(msg, `<form class="form"><p class="muted small">Muitos bancos usam os primeiros números do CPF. A senha só abre o arquivo aqui e não fica guardada.</p>
+    <label class="field"><span>Senha do PDF</span><input name="pw" required autocomplete="off" autocapitalize="off"></label><button class="btn primary block">Abrir</button></form>`,
+  { onSubmit: (fd) => { const pw = String(fd.get('pw')); setTimeout(() => readFile(f, pw)); } });
+}
 
 const catOptions = (sel, kind) => ['despesa', 'receita'].filter((k) => !kind || k === kind).map((k) =>
   `<optgroup label="${k === 'despesa' ? 'Despesas' : 'Receitas'}">${cats(k).map((c) => opt(c.id, c.name, sel)).join('')}</optgroup>`).join('');
 
-function reviewSheet(list, message, text = '') {
-  const named = list.some((x) => x.who);
-  const sum = (w) => list.filter((x) => x.who === w);
-  const tot = (arr) => money(arr.reduce((a, x) => a + (x.kind === 'despesa' ? x.amount : -x.amount), 0));
-  const WHO = { meu: ['Seu', 'meu'], metade: ['Metade', 'metade'], outro: [`Só ${NM().partner}`, 'outro'], sem: ['Sem seu nome', 'outro'] };
-  sheet(`Encontrei ${list.length} lançamento${list.length > 1 ? 's' : ''}`, `<form class="form">
-    ${message ? `<p class="ai-msg">📷 ${esc(message)}</p>` : ''}
-    ${named ? `<div class="names-sum"><div><b>${sum('meu').length}</b><small>seus · ${tot(sum('meu'))}</small></div>
-      <div><b>${sum('metade').length}</b><small>divididos (metade) · ${tot(sum('metade'))}</small></div>
-      <div><b>${sum('outro').length + sum('sem').length}</b><small>não entram · confira abaixo</small></div></div>` : ''}
-    ${text ? `<details class="read-text"><summary>Ver o texto que o app leu</summary><pre>${esc(text.slice(0, 4000))}</pre></details>` : ''}
-    ${list.map((x, i) => `<fieldset class="rev ${x.kind === 'receita' ? 'in' : ''} ${x.include === false ? 'off' : ''}">
-      <label class="toggle-line"><input type="checkbox" name="inc" value="${i}" ${x.include === false ? '' : 'checked'}><span><b>Lançar este</b></span>${x.who ? `<span class="who who-${WHO[x.who][1]}">${WHO[x.who][0]}</span>` : ''}</label>
-      ${x.who === 'metade' ? `<small class="muted">Total ${money(x.total)} · entra a sua metade</small>` : ''}
-      <div class="row gap"><label class="field grow"><span>Tipo</span><select name="kind_${i}">${opt('despesa', 'Despesa', x.kind)}${opt('receita', 'Receita', x.kind)}</select></label>
-        <label class="field grow"><span>Valor (R$)</span><input name="amount_${i}" inputmode="decimal" value="${esc(String(x.amount).replace('.', ','))}"></label></div>
-      <label class="field"><span>Descrição</span><input name="desc_${i}" value="${esc(x.desc || '')}"></label>
-      <div class="row gap"><label class="field grow"><span>Data</span><input type="date" name="date_${i}" value="${esc(x.date || dateKey())}"></label>
-        <label class="field grow"><span>Categoria</span><select name="cat_${i}">${catOptions(x.cat)}</select></label></div>
-      <div class="row gap"><label class="field grow"><span>Situação</span><select name="status_${i}">${opt('pago', x.kind === 'receita' ? 'Recebido' : 'Pago', x.status)}${opt('pendente', x.kind === 'receita' ? 'A receber' : 'A pagar', x.status)}</select></label>
-        <label class="field grow"><span>Vencimento</span><input type="date" name="due_${i}" value="${esc(x.due || '')}"></label></div>
-      ${x.note ? `<small class="muted">${esc(x.note)}</small><input type="hidden" name="note_${i}" value="${esc(x.note)}">` : ''}
-    </fieldset>`).join('')}
-    <button class="btn primary block">Salvar lançamentos</button></form>`, {
-    onSubmit: (fd) => {
-      const inc = fd.getAll('inc').map(Number);
-      const out = inc.map((i) => ({ kind: fd.get(`kind_${i}`), amount: fd.get(`amount_${i}`), desc: fd.get(`desc_${i}`), date: fd.get(`date_${i}`),
-        cat: fd.get(`cat_${i}`), status: fd.get(`status_${i}`), due: fd.get(`due_${i}`), note: fd.get(`note_${i}`) || '' }));
-      const saved = addEntries(out, 'leitura');
-      toast(`${saved.length} lançamento(s) salvo(s) 💜`);
+/** conferir o que foi lido: lista enxuta; tocar numa linha abre para mudar do seu jeito */
+function reviewSheet(list, text = '') {
+  list.forEach((x) => { x.include = x.include !== false; x.base = { desc: x.desc, cat: x.cat }; x.always = !!x.orig && canLearn(x.orig); x.fix = false; });
+  let open = list.length === 1 ? 0 : -1;
+  const same = (x) => list.filter((q) => q !== x && q.kind === x.kind && q.orig && ruleKey(q.orig) === ruleKey(x.orig) && !q.touched && !q.dup && !q.pays);
+  const tags = (x) => [x.dup && ['já lançado', 'outro'], x.pays && [`paga: ${x.desc}`, 'meu'], x.invest && ['guardado, não é gasto', 'outro'], x.cardPay && ['pagamento da fatura', 'outro'], x.who === 'metade' && ['sua metade', 'metade'], x.who === 'outro' && [`só ${NM().partner}`, 'outro'], x.who === 'sem' && ['sem seu nome', 'outro'], (x.known || x.touched) && ['do seu jeito', 'meu'], x.fix && ['fixa', 'metade']]
+    .filter(Boolean).map(([l, c]) => `<span class="who who-${c}">${esc(l)}</span>`).join('');
+  const editor = (x, i) => `<div class="rv-edit form" data-i="${i}">
+    ${x.orig ? `<small class="muted">No extrato: ${esc(x.orig)}</small>` : ''}
+    ${x.total ? `<small class="muted">Total ${money(x.total)} · entra a sua metade</small>` : ''}
+    <label class="field"><span>Nome</span><input data-f="desc" value="${esc(x.desc || '')}"></label>
+    <div class="row gap"><label class="field grow"><span>Categoria</span><select data-f="cat">${catOptions(x.cat, x.kind)}</select></label>
+      <label class="field grow"><span>Valor (R$)</span><input data-f="amount" inputmode="decimal" value="${esc(x.amount.toFixed(2).replace('.', ','))}"></label></div>
+    <div class="row gap"><label class="field grow"><span>Tipo</span><select data-f="kind">${opt('despesa', 'Despesa', x.kind)}${opt('receita', 'Receita', x.kind)}</select></label>
+      <label class="field grow"><span>Data</span><input type="date" data-f="date" value="${esc(x.date || dateKey())}"></label></div>
+    ${x.kind === 'despesa' && !x.pays ? `<label class="field"><span>Essa despesa é</span><select data-f="fix">${opt('', 'Variável', x.fix ? '1' : '')}${opt('1', 'Fixa (repete todo mês)', x.fix ? '1' : '')}</select></label>` : ''}
+    ${x.orig ? '' : `<div class="row gap"><label class="field grow"><span>Situação</span><select data-f="status">${opt('pago', x.kind === 'receita' ? 'Recebido' : 'Pago', x.status)}${opt('pendente', x.kind === 'receita' ? 'A receber' : 'A pagar', x.status)}</select></label>
+      ${x.status === 'pendente' ? `<label class="field grow"><span>Vencimento</span><input type="date" data-f="due" value="${esc(x.due || '')}"></label>` : ''}</div>`}
+    ${x.orig && canLearn(x.orig) && !x.pays ? `<label class="toggle-line"><input type="checkbox" data-f="always" ${x.always ? 'checked' : ''}><span>Usar sempre assim${same(x).length ? ` (tem mais ${same(x).length} igual${same(x).length > 1 ? 'is' : ''} aqui)` : ' nos próximos extratos'}</span></label>` : ''}
+    <div class="row gap"><button type="button" class="btn small ghost grow" data-rv="half">${x.halved ? 'Voltar ao valor inteiro' : 'Contar só a metade'}</button>${list.length > 1 ? '<button type="button" class="btn small primary grow" data-rv="ok">Pronto</button>' : ''}</div></div>`;
+  const rowHtml = (x, i) => { const c = cat(x.cat); return `<li class="rv ${x.include ? '' : 'off'} ${open === i ? 'open' : ''}"><div class="rv-row">
+      <input type="checkbox" data-inc="${i}" ${x.include ? 'checked' : ''} aria-label="Lançar ${esc(x.desc)}">
+      <button type="button" class="rv-main" data-open="${i}" aria-expanded="${open === i}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span><span class="grow"><b>${esc(x.desc)}</b><small>${fmtShort(x.date)} · ${esc(c.name)}</small>${tags(x)}</span>
+      <b class="rv-v ${x.kind === 'receita' ? 'in' : ''}">${x.kind === 'receita' ? '+' : '−'} ${money(x.amount)}</b></button></div>${open === i ? editor(x, i) : ''}</li>`; };
+  const n = list.length;
+  const skip = (x) => x.dup || x.invest || x.cardPay; // "Marcar todos" não repete o que já está lançado
+  const allOn = () => list.every((x) => x.include || skip(x));
+  sheet(n === 1 ? 'Confira o lançamento' : `${n} lançamentos encontrados`, `<form class="form rv-form"><div id="rv-body"></div>
+    ${text ? `<details class="read-text"><summary>Ver o texto que o app leu</summary><pre>${esc(text.slice(0, 6000))}</pre></details>` : ''}
+    <div class="rv-foot"><button class="btn primary block" id="rv-save"></button></div></form>`, {
+    onMount: (root) => {
+      const body = root.querySelector('#rv-body');
+      const foot = () => {
+        const on = list.filter((x) => x.include), t = (k) => money(on.filter((x) => x.kind === k).reduce((a, x) => a + x.amount, 0));
+        root.querySelector('#rv-save').textContent = on.length ? `Salvar ${on.length} lançamento${on.length > 1 ? 's' : ''}` : 'Nada marcado';
+        root.querySelector('.rv-foot').hidden = n > 1 && open >= 0; // editando: só o Pronto
+        const s = body.querySelector('.rv-sum'); if (s) s.innerHTML = `Entra <b>${t('receita')}</b> · Sai <b>${t('despesa')}</b>`;
+      };
+      const paint = () => {
+        const dups = list.filter((x) => x.dup).length;
+        body.innerHTML = `${n > 1 ? `<p class="muted small">Toque num lançamento para mudar o nome, a categoria ou o valor.${dups ? ` <b>${dups} já ${dups > 1 ? 'estavam lançados e ficaram desmarcados' : 'estava lançado e ficou desmarcado'}.</b>` : ''}</p>
+          <div class="row between"><span class="small rv-sum"></span><button type="button" class="link" data-rv="all">${allOn() ? 'Desmarcar todos' : 'Marcar todos'}</button></div>` : ''}<ul class="rv-list">${list.map(rowHtml).join('')}</ul>`;
+        iconize(body); foot();
+      };
+      /** os iguais acompanham a mudança (ou voltam ao que eram) */
+      const spread = (x) => { if (x.orig && canLearn(x.orig)) for (const q of same(x)) Object.assign(q, x.always ? { desc: x.desc, cat: x.cat } : q.base); };
+      const half = (x) => { x.amount = Math.round((x.halved ? x.halved : x.amount / 2) * 100) / 100; };
+      body.addEventListener('click', (e) => {
+        const o = e.target.closest('[data-open]'), r = e.target.closest('[data-rv]'); if (!o && !r) return;
+        if (o) { const i = Number(o.dataset.open); open = open === i ? -1 : i; paint(); body.querySelector('.rv.open')?.scrollIntoView({ block: 'nearest' }); return; }
+        const x = list[open];
+        if (r.dataset.rv === 'all') { const on = !allOn(); list.forEach((q) => { q.include = on && !skip(q); }); }
+        else if (r.dataset.rv === 'half') { const was = x.halved ? 0 : x.amount; half(x); x.halved = was; }
+        else open = -1;
+        paint();
+      });
+      body.addEventListener('change', (e) => {
+        const t = e.target;
+        if (t.dataset.inc) { list[Number(t.dataset.inc)].include = t.checked; paint(); return; }
+        const k = t.dataset.f; if (!k) return;
+        const x = list[Number(t.closest('[data-i]').dataset.i)];
+        if (k === 'amount') { x.amount = parseMoney(t.value) || x.amount; x.halved = 0; }
+        else if (k === 'always') x.always = t.checked;
+        else if (k === 'fix') x.fix = !!t.value;
+        else if (k === 'desc') x.desc = t.value.trim() || x.base.desc;
+        else x[k] = t.value;
+        if (k === 'kind') { x.cat = cats(x.kind).slice(-1)[0]?.id; x.fix = false; }
+        if (['desc', 'cat', 'kind'].includes(k)) x.touched = true;
+        if (['desc', 'cat', 'always'].includes(k) && x.touched) spread(x);
+        // redesenha depois do toque, para não engolir o clique no botão seguinte
+        setTimeout(() => { if (body.isConnected) { const f = document.activeElement?.dataset?.f; paint(); if (f && f !== k) body.querySelector(`[data-f="${f}"]`)?.focus(); } }, 120);
+      });
+      body.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-f]')) { e.preventDefault(); e.target.blur(); } });
+      paint();
+    },
+    onSubmit: () => {
+      const on = list.filter((x) => x.include && x.amount);
+      if (!on.length) { toast('Marque pelo menos um lançamento'); return false; }
+      for (const x of list) if (x.touched && x.always && !x.pays) learn(x);
+      const saved = [];
+      for (const x of on) {
+        const p = x.pays && F().entries.find((q) => q.id === x.pays);
+        if (p) { Object.assign(p, { status: 'pago', date: x.date, amount: x.amount, desc: x.desc, cat: x.cat, orig: x.orig, bank: x.bank }); saved.push(p); continue; }
+        const [e] = addEntries([x], 'leitura'); if (!e) continue;
+        if (x.fix && e.kind === 'despesa') makeFixed(e);
+        saved.push(e);
+      }
+      save();
+      // mostra o mês do que acabou de entrar
+      const count = {}; for (const e of saved) count[entryMonth(e)] = (count[entryMonth(e)] || 0) + 1;
+      if (saved.length && !count[ui.finMonth || thisMonth()]) ui.finMonth = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
+      ui.finTab = 'lanc';
+      toast(`${saved.length} lançamento${saved.length > 1 ? 's' : ''} salvo${saved.length > 1 ? 's' : ''} 💜`);
       checkLimits(saved);
     },
   });
@@ -128,6 +200,7 @@ function entrySheet(e, kind = 'despesa', readText = '') {
       <label class="field grow" id="due-field"><span>Vencimento</span><input type="date" name="due" value="${x.due || ''}"></label></div>
     ${!isNew && isFixed(x) && billOf(x) ? '<label class="toggle-line" id="next-field"><input type="checkbox" name="next" checked><span>Mudar também nos próximos meses</span></label>' : ''}
     <label class="field"><span>Observação</span><input name="note" value="${esc(x.note || '')}"></label>
+    ${!isNew && x.orig ? `<small class="muted">No extrato: ${esc(x.orig)}</small>${canLearn(x.orig) ? '<label class="toggle-line"><input type="checkbox" name="always" checked><span>Usar esse nome e categoria nos próximos extratos</span></label>' : ''}` : ''}
     <button class="btn primary block">${isNew ? 'Lançar' : 'Salvar'}</button>
     ${isNew ? '' : '<button type="button" class="btn danger-ghost block" id="del-fin">Excluir lançamento</button>'}</form>`, {
     onMount: (root) => {
@@ -156,6 +229,7 @@ function entrySheet(e, kind = 'despesa', readText = '') {
         checkLimits([n]);
       } else {
         const was = isFixed(e);
+        if (e.orig && fd.get('always') && (data.desc !== e.desc || data.cat !== e.cat)) learn({ ...e, ...data });
         if (was && !fix) { stopFixed(e); delete e.billId; delete e.billMonth; }
         Object.assign(e, data);
         if (fix && !was) makeFixed(e); else if (fix && fd.get('next')) updateFixed(e); else save();
@@ -271,6 +345,7 @@ function tabResumo(m) {
     <div class="fx-stat yellow"><small>🐷 Índice de poupança</small><b>${idx}</b><em>${idxText}</em></div>
   </div>
   ${s.aPagar || late ? `<button class="card fx-due" data-act="finFilter" data-f="apagar"><span class="t-icon bg-soft-pink">🔔</span><span class="grow"><b>${s.aPagar ? `${money(s.aPagar)} a pagar neste mês` : 'Despesas vencidas'}</b>${late ? `<small class="late-txt">${late} vencida${late > 1 ? 's' : ''}</small>` : '<small>Toque para ver e marcar como paga</small>'}</span><span class="t-go">›</span></button>` : ''}
+  <label class="card fx-due fx-up"><span class="t-icon bg-soft-violet">📄</span><span class="grow"><b>Subir extrato do banco</b><small>PDF, OFX, CSV ou foto. Você confere e muda do seu jeito.</small></span><span class="t-go">›</span>${FILE_IN}</label>
   ${investCard()}
   <div class="fx-grid">
     <section class="card fx-card fx-where"><div class="card-head"><h2>Para onde foi o dinheiro</h2></div>
