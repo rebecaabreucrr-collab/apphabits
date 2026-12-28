@@ -8,7 +8,7 @@ Roda como **plugin do WordPress** (endereço `seusite/minha-rotina/`), que tamb�
 Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 
 - Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/serene-bardeen-0zh7iw`**.
-- Versão atual: app `APP_VERSION = 67` (`js/config.js`), cache do service worker `minharotina-v67` (`sw.js`), plugin **1.20.1** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- Versão atual: app `APP_VERSION = 68` (`js/config.js`), cache do service worker `minharotina-v68` (`sw.js`), plugin **1.21.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
 
 ## Como entregar uma mudança (sempre igual)
 1. Fazer a mudança e testar (veja "Testes").
@@ -28,6 +28,7 @@ Nunca fazer commit de backup com dados pessoais (`*.json` de backup, `includes/b
 - `js/ui.js`: `A` (ações de clique `data-act`), `C` (ações de mudança `data-change`), `sheet()` (janela de baixo), `toast()`, `rerender()`.
 - `js/invest.js` (contas) e `js/view-invest.js` (tela): Finanças → Poupança. Dados em `finance.invest`, **nunca** entram em receitas/despesas. Cada depósito é um lote com data própria (IR regressivo, IOF < 30 dias, poupança no aniversário). Mudar taxa vale daqui para frente (`rates` com histórico e `item.past`). Taxas atuais: Banco Central, pela rota REST `/taxas` do plugin.
 - Tela **Mais** enxuta: "Outras telas" mostra só o que não está na barra de baixo (não repetir); Configurações = Aparência, Tela Hoje, Barra de baixo, Backup e conta. Em Tela Hoje as opções ficam dentro de cada bloco (`BLOCK_OPTS`). Meta de água: no cartão de água e em Tela Hoje → Água. Skincare, cabelo e produtos se configuram em Cuidados.
+- Metas = quadro tipo Trello (`view-goals.js` + arrastar em `js/goal-board.js`): coluna = mês de `g.deadline`, mais Atrasadas, Sem mês e Alcançadas. Capa em `g.cover`: foto reduzida (`data:`, até ~60 mil caracteres, porque vai no localStorage e na sincronização) ou `cor:<nome>`. Conclusão real em `g.doneOn`.
 - `js/back.js`: botão "Voltar" (só essa palavra, sem o nome da aba) no topo de toda tela (desenhado pelo `app.js`), com a tela em que ela estava antes. Ao excluir o item da própria tela, sair com `leave()` e não `go()`.
 - `js/drag.js`: gestos. Mudar a ordem = `<ul data-sort="nome">` + `<li data-si>` com `dragHandle()` + `S.nome = (el) => lista`; deslizar a linha = `.swipe` com `.sw-body` e `swipeActs()`. Não usar setas ↑↓ (a usuária pediu para tirar).
 - `js/icons.js`: **todo emoji vira ícone de contorno** (mapa `EMOJI` → desenho em `P`). Emoji novo precisa entrar no mapa, senão aparece colorido (a usuária não quer emoji colorido).

@@ -154,6 +154,24 @@ export function photoToDataUrl(file, size = 320) {
   });
 }
 
+/** capa de meta: recorta no meio (2 por 1) e comprime até uns 45 KB */
+export function coverToDataUrl(file, w = 640, h = 320) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.max(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * k, ih = img.naturalHeight * k;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+      URL.revokeObjectURL(url);
+      let q = 0.8, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 60000 && q > 0.35) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Não consegui abrir essa foto.')); };
+    img.src = url;
+  });
+}
+
 /** campo de tempo com horas e minutos */
 export function durationField(totalMin = 0, label = 'Tempo') {
   totalMin = Math.max(0, Math.round(totalMin || 0));

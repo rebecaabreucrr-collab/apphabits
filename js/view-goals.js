@@ -1,9 +1,11 @@
-// Metas de longo prazo (com o Desafio de 20 dias dentro).
+// Metas de longo prazo num quadro por mês de conclusão (com o Desafio de 20 dias dentro).
 import { state, save } from './store.js';
-import { esc, dateKey, addDays, diffDays, weekStart, fmtShort, fmtLong, fmtMinutes, uid, parseKey } from './utils.js';
+import { esc, dateKey, addDays, diffDays, weekStart, fmtShort, fmtLong, fmtMinutes, uid, parseKey, MONTHS } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, empty, opt, bar, ring, confirmSheet, go } from './ui.js';
 import { activeChallenge, challengeDay, challengeEnd, challengeStats, dayScore, isTaskIdDone, waterTotal, findTask } from './logic.js';
-import { emojiGrid } from './forms.js';
+import { emojiGrid, coverToDataUrl } from './forms.js';
+import { setDrop, keepScroll } from './goal-board.js';
+import { svg } from './icons.js';
 import { COLORS } from './defaults.js';
 import { money } from './finance.js';
 
@@ -18,10 +20,11 @@ export const GOAL_KINDS = {
   agua: { label: 'Dias batendo a meta de água (automático)', unit: 'dias' },
 };
 const G = () => (state.goals ||= []);
-const fmtVal = (g, v) => (g.kind === 'economia' ? money(v) : `${Math.round(v * 10) / 10} ${g.kind === 'manual' ? g.unit || '' : GOAL_KINDS[g.kind].unit}`.trim());
+const fmtVal = (g, v) => (g.kind === 'economia' ? money(v) : `${(Math.round(v * 10) / 10).toLocaleString('pt-BR')} ${g.kind === 'manual' ? g.unit || '' : GOAL_KINDS[g.kind].unit}`.trim());
 
 export function goalProgress(g) {
-  const start = g.start || dateKey(); const end = dateKey() < (g.deadline || '9999') ? dateKey() : g.deadline;
+  const start = g.start || dateKey(); const due = g.deadline ? lastDay(g.deadline.slice(0, 7)) : ''; // vale o mês inteiro
+  const end = !due || dateKey() < due ? dateKey() : due;
   const inRange = (d) => d >= start && d <= end;
   const secs = (arr) => (arr || []).filter((x) => inRange(x.date)).reduce((a, x) => a + (x.seconds || 0), 0) / 3600;
   let cur = 0;
@@ -37,26 +40,81 @@ export function goalProgress(g) {
   const target = Number(g.target) || 1;
   const pct = Math.max(0, Math.min(1, cur / target));
   let pace = '';
-  if (g.deadline && pct < 1) {
-    const daysLeft = diffDays(dateKey(), g.deadline);
+  if (due && pct < 1) {
+    const daysLeft = diffDays(dateKey(), due);
     if (daysLeft < 0) pace = 'prazo encerrado';
     else {
       const per = (target - cur) / Math.max(1, daysLeft / 7);
-      pace = `faltam ${daysLeft} dia${daysLeft === 1 ? '' : 's'} · ~${fmtVal(g, Math.ceil(per * 10) / 10)} por semana`;
+      pace = `${daysLeft ? `falta${daysLeft === 1 ? '' : 'm'} ${daysLeft} dia${daysLeft === 1 ? '' : 's'}` : 'último dia'} · ~${fmtVal(g, Math.ceil(per * 10) / 10)} por semana`;
     }
   }
   return { cur, target, pct, pace };
 }
 
-function goalCard(g) {
-  const p = goalProgress(g);
-  return `<article class="card goal ${g.done || p.pct >= 1 ? 'done' : ''}" data-act="goalOpen" data-id="${g.id}">
-    <div class="goal-top"><span class="t-icon bg-soft-${g.color || 'violet'}">${g.icon || '🎯'}</span>
-      <div class="grow"><b>${esc(g.title)}</b><small>${fmtVal(g, p.cur)} de ${fmtVal(g, p.target)}${g.deadline ? ` · até ${fmtShort(g.deadline)}` : ''}</small></div>
-      <b class="goal-pct">${Math.round(p.pct * 100)}%</b></div>
-    ${bar(p.pct)}${p.pct >= 1 ? '<small class="goal-ok">🏆 Meta alcançada!</small>' : p.pace ? `<small>${p.pace}</small>` : ''}
-  </article>`;
+/* ---------- mês de conclusão (guardado em g.deadline, como data) ---------- */
+const thisMonthKey = () => dateKey().slice(0, 7);
+const addMonth = (m, n) => { const [y, mm] = m.split('-').map(Number); return dateKey(new Date(y, mm - 1 + n, 1)).slice(0, 7); };
+const lastDay = (m) => { const [y, mm] = m.split('-').map(Number); return dateKey(new Date(y, mm, 0)); };
+const monthName = (m) => { const n = MONTHS[Number(m.slice(5, 7)) - 1]; return n[0].toUpperCase() + n.slice(1); };
+const monthFull = (m) => `${monthName(m)} de ${m.slice(0, 4)}`;
+/** mudar o mês; se já era esse mês, mantém o dia que estava */
+const withMonth = (deadline, m) => (!m ? '' : (deadline || '').slice(0, 7) === m ? deadline : lastDay(m));
+const monthFields = (deadline, attrs = '') => {
+  const y0 = Number(dateKey().slice(0, 4)), y = deadline ? Number(deadline.slice(0, 4)) : y0;
+  const years = [...new Set([...Array.from({ length: 11 }, (_, i) => y0 + i), y])].sort();
+  return `<div class="field"><span>Mês de conclusão</span><div class="row gap"><select name="mm" class="grow" aria-label="Mês" ${attrs}>${opt('', 'Sem mês', (deadline || '').slice(5, 7))}${MONTHS.map((_, i) => { const v = String(i + 1).padStart(2, '0'); return opt(v, monthName(`0000-${v}`), (deadline || '').slice(5, 7)); }).join('')}</select>
+    <select name="yy" class="grow" aria-label="Ano" ${attrs}>${years.map((v) => opt(v, v, y)).join('')}</select></div></div>`;
+};
+const isReached = (g, p = goalProgress(g)) => g.done || p.pct >= 1;
+
+/* ---------- capa: foto ('data:…') ou cor ('cor:rose') ---------- */
+export function coverHtml(cover, cls = '') {
+  if (!cover) return '';
+  if (cover.startsWith('cor:')) return `<div class="kb-cover bg-grad-${COLORS.includes(cover.slice(4)) ? cover.slice(4) : 'violet'} ${cls}"></div>`;
+  return cover.startsWith('data:image/') ? `<div class="kb-cover ${cls}"><img src="${esc(cover)}" alt="" draggable="false"></div>` : '';
 }
+
+function goalCard(g) {
+  const p = goalProgress(g), ok = isReached(g, p), m = (g.deadline || '').slice(0, 7), late = !ok && m && m < thisMonthKey();
+  const tag = ok ? (g.doneOn ? `Concluída em ${monthFull(g.doneOn.slice(0, 7)).toLowerCase()}` : 'Meta alcançada!') : late ? `Era para ${monthFull(m).toLowerCase()}` : p.pace;
+  return `<article class="kb-card ${ok ? 'done' : ''}" data-act="goalOpen" data-id="${g.id}">${coverHtml(g.cover)}
+    <div class="kb-body"><div class="kb-title"><span class="t-icon bg-soft-${g.color || 'violet'}">${g.icon || '🎯'}</span><b class="grow">${esc(g.title)}</b>
+      <button type="button" class="kb-grip" data-act="goalGrip" aria-label="Arrastar ${esc(g.title)} para outro mês (ou use as setas do teclado)" title="Segure e arraste">${svg('grip')}</button></div>
+    <div class="row between"><small>${fmtVal(g, p.cur)} de ${fmtVal(g, p.target)}</small><b class="goal-pct">${Math.round(p.pct * 100)}%</b></div>${bar(p.pct)}
+    ${tag ? `<small class="${ok ? 'goal-ok' : late ? 'late-txt' : ''}">${ok ? '🏆 ' : ''}${tag}</small>` : ''}</div></article>`;
+}
+
+/* ---------- quadro ---------- */
+function board() {
+  const now = thisMonthKey(), cols = new Map();
+  const add = (key, title, sub, drop = true) => cols.set(key, { key, title, sub, drop, list: [] });
+  const items = G().map((g) => { const m = (g.deadline || '').slice(0, 7); return { g, key: isReached(g) ? 'done' : !m ? 'none' : m < now ? 'late' : m }; });
+  if (items.some((x) => x.key === 'late')) add('late', 'Atrasadas', 'mude o mês', false);
+  const months = [...new Set([now, addMonth(now, 1), addMonth(now, 2), ...items.map((x) => x.key).filter((k) => /^\d/.test(k))])].sort();
+  for (const m of months) add(m, monthName(m), m === now ? 'este mês' : m.slice(0, 4));
+  add('none', 'Sem mês', 'para um dia'); add('done', 'Alcançadas', '🏆');
+  for (const x of items) cols.get(x.key).list.push(x.g);
+  return `<div class="kb-board">${[...cols.values()].map((c) => `<section class="kb-col ${c.key === 'done' ? 'kb-done' : c.key === 'late' ? 'kb-late' : ''}" data-col="${c.key}" ${c.drop ? 'data-drop' : ''}>
+    <header><h3>${c.title}</h3><small>${c.sub}</small><span class="kb-n">${c.list.length}</span></header>
+    <div class="kb-list">${c.list.map(goalCard).join('')}</div>
+    ${/^\d|none/.test(c.key) ? `<button class="kb-add" data-act="goalNew" data-m="${c.key}">+ Adicionar meta</button>` : ''}</section>`).join('')}</div>`;
+}
+A.goalGrip = () => {};
+const finish = (g) => { g.done = true; g.doneOn = dateKey(); };
+setDrop((id, from, to, beforeId) => {
+  const g = goalById(id); if (!g) return rerender();
+  if (from !== to) {
+    if (to === 'done') { finish(g); toast('🏆 Meta concluída!'); }
+    else {
+      g.done = false; g.deadline = withMonth(g.deadline, to === 'none' ? '' : to);
+      if (isReached(g)) { g.doneOn ||= dateKey(); toast('Essa meta já chegou a 100%, então fica em Alcançadas'); }
+      else { delete g.doneOn; toast(to === 'none' ? 'Meta sem mês' : `Conclusão: ${monthFull(to).toLowerCase()}`); }
+    }
+  }
+  const list = G().filter((x) => x !== g), i = beforeId ? list.findIndex((x) => x.id === beforeId) : -1;
+  list.splice(i < 0 ? list.length : i, 0, g); state.goals = list;
+  save(); rerender();
+});
 
 function challengeBlock() {
   const c = activeChallenge();
@@ -70,29 +128,28 @@ function challengeBlock() {
 }
 
 function renderGoals() {
-  const list = G();
-  const open = list.filter((g) => !g.done && goalProgress(g).pct < 1);
-  const done = list.filter((g) => g.done || goalProgress(g).pct >= 1);
+  keepScroll();
   return `<header class="page-head top"><h1>Metas</h1><div class="ph-right"><button class="link" data-act="goalNew">+ Meta</button></div></header>
-  <p class="sub">Objetivos maiores do mês ou do ano, e o seu desafio de constância.</p>
-  <h3 class="sec-title">Desafio</h3>${challengeBlock()}
-  <h3 class="sec-title">Metas em andamento</h3>
-  ${open.length ? open.map(goalCard).join('') : empty('🎯', 'Nenhuma meta ainda', 'Ex.: ler 12 livros no ano, guardar R$ 5.000, 100 horas de inglês, treinar 150 dias.', '<button class="btn primary" data-act="goalNew">+ Criar meta</button>')}
-  ${done.length ? `<h3 class="sec-title">Alcançadas 🏆</h3>${done.map(goalCard).join('')}` : ''}
-`;
+  ${challengeBlock()}
+  ${G().length ? `<p class="small muted kb-hint">Arraste pelos pontinhos para mudar o mês de conclusão.</p>${board()}`
+    : empty('🎯', 'Nenhuma meta ainda', 'Ex.: ler 12 livros no ano, guardar R$ 5.000, 100 horas de inglês, treinar 150 dias.', '<button class="btn primary" data-act="goalNew">+ Criar meta</button>')}`;
 }
 
-function goalSheet(g, kind = 'manual') {
+function goalSheet(g, kind = 'manual', month = '') {
   const isNew = !g;
-  const x = g || { title: '', icon: kind === 'economia' ? '🐷' : '🎯', color: 'violet', kind, target: '', unit: '', start: dateKey(), deadline: `${dateKey().slice(0, 4)}-12-31`, taskId: '', notes: '' };
+  const x = g || { title: '', icon: kind === 'economia' ? '🐷' : '🎯', color: 'violet', kind, target: '', unit: '', start: dateKey(), deadline: month === 'none' ? '' : month ? lastDay(month) : `${dateKey().slice(0, 4)}-12-31`, taskId: '', notes: '', cover: '' };
+  let cover = x.cover || '';
   sheet(isNew ? 'Nova meta' : 'Editar meta', `<form class="form">
     <label class="field"><span>Meta</span><input name="title" required value="${esc(x.title)}" placeholder="Ex.: Ler 12 livros em 2026"></label>
+    <div class="field"><span>Capa</span><div id="g-prev"></div>
+      <div class="cover-row"><label class="btn small ghost file-btn">📷 Escolher foto<input type="file" accept="image/*" id="g-photo" hidden></label><button type="button" class="btn small ghost" data-cover="">Sem capa</button></div>
+      <div class="color-row">${COLORS.map((c) => `<button type="button" data-cover="cor:${c}" aria-label="Capa ${c}"><span class="cover-sw bg-grad-${c}"></span></button>`).join('')}</div></div>
+    ${monthFields(x.deadline)}
     <label class="field"><span>Como medir</span><select name="kind" id="g-kind">${Object.entries(GOAL_KINDS).map(([k, v]) => opt(k, v.label, x.kind)).join('')}</select></label>
     <label class="field" id="g-task"><span>Qual tarefa</span><select name="taskId">${state.routine.map((r) => opt(r.id, r.title, x.taskId)).join('')}</select></label>
     <div class="row gap"><label class="field grow"><span>Alvo</span><input name="target" inputmode="decimal" required value="${esc(String(x.target || ''))}" placeholder="Ex.: 12"></label>
       <label class="field grow" id="g-unit"><span>Unidade</span><input name="unit" value="${esc(x.unit || '')}" placeholder="Ex.: kg, vezes, km"></label></div>
-    <div class="row gap"><label class="field grow"><span>Começa em</span><input type="date" name="start" value="${x.start}"></label>
-      <label class="field grow"><span>Prazo</span><input type="date" name="deadline" value="${x.deadline || ''}"></label></div>
+    <label class="field"><span>Começa em</span><input type="date" name="start" value="${x.start}"></label>
     <label class="field"><span>Por que essa meta importa? (opcional)</span><textarea name="notes" rows="2">${esc(x.notes || '')}</textarea></label>
     <div class="field"><span>Ícone</span>${emojiGrid(x.icon)}</div>
     <div class="field"><span>Cor</span><div class="color-row">${COLORS.map((c) => `<label><input type="radio" name="color" value="${c}" ${c === x.color ? 'checked' : ''}><span class="dot bg-${c}"></span></label>`).join('')}</div></div>
@@ -101,13 +158,27 @@ function goalSheet(g, kind = 'manual') {
     onMount: (root) => {
       const sync = () => { const k = root.querySelector('#g-kind').value; root.querySelector('#g-task').hidden = k !== 'tarefa'; root.querySelector('#g-unit').hidden = k !== 'manual'; };
       root.querySelector('#g-kind').addEventListener('change', sync); sync();
+      const paint = () => {
+        root.querySelector('#g-prev').innerHTML = coverHtml(cover, 'kb-cover-prev');
+        root.querySelectorAll('[data-cover]').forEach((b) => b.classList.toggle('sel', b.dataset.cover === cover && !!cover));
+        root.querySelector('.cover-row [data-cover=""]').hidden = !cover;
+      };
+      root.querySelectorAll('[data-cover]').forEach((b) => b.addEventListener('click', () => { cover = b.dataset.cover; paint(); })); paint();
+      root.querySelector('#g-photo').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+        try {
+          const data = await coverToDataUrl(f);
+          if (JSON.stringify(state).length + data.length > 4000000) { toast('Sem espaço para mais fotos. Use uma cor ou tire a capa de outra meta'); return; }
+          cover = data; paint();
+        } catch (err) { toast(err.message); }
+      });
       root.querySelector('#del-goal')?.addEventListener('click', () => confirmSheet('Excluir meta?', `"${x.title}" e o histórico dela serão apagados.`, 'Excluir', () => { state.goals = G().filter((q) => q !== g); save(); }));
     },
     onSubmit: (fd) => {
       const target = Number(String(fd.get('target')).replace(/\./g, '').replace(',', '.'));
       if (!fd.get('title').trim() || !target) { toast('Coloque o nome e o alvo'); return false; }
       const data = { title: fd.get('title').trim(), kind: fd.get('kind'), target, unit: fd.get('unit').trim(), start: fd.get('start') || dateKey(),
-        deadline: fd.get('deadline') || '', taskId: fd.get('taskId') || '', notes: fd.get('notes').trim(), icon: fd.get('icon') || x.icon, color: fd.get('color') || x.color };
+        deadline: withMonth(x.deadline, fd.get('mm') ? `${fd.get('yy')}-${fd.get('mm')}` : ''), cover, taskId: fd.get('taskId') || '', notes: fd.get('notes').trim(), icon: fd.get('icon') || x.icon, color: fd.get('color') || x.color };
       if (isNew) G().push({ id: uid(), ...data, log: [], done: false }); else Object.assign(g, data);
       save(); toast('Meta salva 🎯');
     },
@@ -116,9 +187,11 @@ function goalSheet(g, kind = 'manual') {
 
 function goalDetail(g) {
   const p = goalProgress(g); const manual = g.kind === 'manual' || g.kind === 'economia';
-  sheet(g.title, `<div class="goal-detail">
+  sheet(g.title, `<div class="goal-detail">${coverHtml(g.cover, 'kb-cover-big')}
     <div class="row gap center">${ring(p.pct, { size: 96, stroke: 10, label: `${Math.round(p.pct * 100)}%`, sub: 'da meta' })}
       <div class="grow"><b>${fmtVal(g, p.cur)}</b><small>de ${fmtVal(g, p.target)}</small>${p.pace ? `<small>${p.pace}</small>` : ''}${g.notes ? `<p class="note">${esc(g.notes)}</p>` : ''}</div></div>
+    <div class="form" data-id="${g.id}" id="goal-month">${monthFields(g.deadline, 'data-change="goalMonth"')}</div>
+    ${isReached(g, p) ? `<p class="goal-ok">🏆 ${g.doneOn ? `Concluída em ${fmtShort(g.doneOn)}/${g.doneOn.slice(0, 4)}` : 'Meta alcançada!'}</p>` : ''}
     ${manual ? `<form class="form goal-add"><div class="row gap"><label class="field grow"><span>${g.kind === 'economia' ? 'Guardei (R$)' : `Adicionar (${esc(g.unit || 'quantidade')})`}</span>
       <input name="v" inputmode="decimal" required placeholder="Ex.: ${g.kind === 'economia' ? '200,00' : '1'}"></label>
       <label class="field grow"><span>Anotação</span><input name="note" placeholder="opcional"></label></div><button class="btn primary block">+ Adicionar progresso</button></form>
@@ -132,15 +205,20 @@ function goalDetail(g) {
       if (!v) return false;
       (g.log ||= []).push({ date: dateKey(), v, note: fd.get('note').trim() });
       save();
-      const np = goalProgress(g); toast(np.pct >= 1 ? '🏆 Meta alcançada! Parabéns!' : `+${fmtVal(g, v)} 💜`);
+      const np = goalProgress(g); if (np.pct >= 1 && p.pct < 1) { g.doneOn = dateKey(); save(); } toast(np.pct >= 1 ? '🏆 Meta alcançada! Parabéns!' : `+${fmtVal(g, v)} 💜`);
     },
   });
 }
 const goalById = (id) => G().find((g) => g.id === id);
-A.goalNew = (el) => goalSheet(undefined, el?.dataset?.kind);
+A.goalNew = (el) => goalSheet(undefined, el?.dataset?.kind, el?.dataset?.m);
+C.goalMonth = (el) => {
+  const box = el.closest('#goal-month'), g = goalById(box.dataset.id), m = box.querySelector('[name=mm]').value;
+  g.deadline = withMonth(g.deadline, m ? `${box.querySelector('[name=yy]').value}-${m}` : ''); save(); rerender();
+  toast(m ? `Conclusão: ${monthFull(g.deadline.slice(0, 7)).toLowerCase()}` : 'Meta sem mês');
+};
 A.goalOpen = (el) => goalDetail(goalById(el.dataset.id));
 A.goalEdit = (el) => goalSheet(goalById(el.dataset.id));
-A.goalDone = (el) => { const g = goalById(el.dataset.id); g.done = !g.done; save(); A.closeSheet(); rerender(); toast(g.done ? '🏆 Meta concluída!' : 'Meta reaberta'); };
+A.goalDone = (el) => { const g = goalById(el.dataset.id); if (g.done) { g.done = false; delete g.doneOn; } else finish(g); save(); A.closeSheet(); rerender(); toast(g.done ? '🏆 Meta concluída!' : 'Meta reaberta'); };
 A.goalLogDel = (el) => { const g = goalById(el.dataset.id); g.log.splice(Number(el.dataset.i), 1); save(); goalDetail(g); rerender(); };
 
 /** tile das metas para a tela inicial */
