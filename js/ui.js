@@ -10,6 +10,8 @@ let renderFn = () => {};
 export const setRender = (f) => { renderFn = f; };
 export const rerender = () => renderFn();
 export const go = (hash) => { if (location.hash === hash) rerender(); else location.hash = hash; };
+/** sai de uma tela que deixou de existir (ex.: item excluído), sem deixar ela no caminho de volta */
+export const leave = (hash) => { history.replaceState(history.state, '', hash); rerender(); };
 
 /* ---------- Bottom sheet ---------- */
 let sheetSubmit = null;

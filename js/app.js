@@ -15,6 +15,7 @@ import { routes as points } from './view-points.js';
 import { startSync, onSync } from './sync.js';
 import { routes as study, studyElapsed, englishElapsed, tickPomodoros } from './view-study.js';
 import { A, C, ui, setRender, closeSheet, toast } from './ui.js';
+import { track, backButton } from './back.js';
 import { timerElapsed } from './logic.js';
 import { routes as today } from './view-today.js';
 import { routes as care } from './view-care.js';
@@ -70,7 +71,7 @@ function parseHash() {
   const [path, qs] = h.split('?');
   return { path: path || 'hoje', params: new URLSearchParams(qs || '') };
 }
-function render() {
+function render(moved) {
   const { path, params } = parseHash();
   const route = routes[path] || routes.hoje;
   const same = path === lastPath;
@@ -87,9 +88,10 @@ function render() {
     return;
   }
   renderTabs();
+  track(routes[path] ? path : 'hoje', moved === true);
   try {
     view.dataset.route = path;
-    view.innerHTML = route.render(params);
+    view.innerHTML = backButton(routes[path] ? path : 'hoje') + route.render(params);
     iconize(view);
   } catch (e) {
     console.error(e);
@@ -100,7 +102,7 @@ function render() {
   if (same) window.scrollTo(0, y); else { window.scrollTo(0, 0); view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); }
   lastPath = path;
 }
-setRender(render);
+setRender(() => render());
 window.addEventListener('hashchange', () => {
   closeSheet();
   // link do e-mail aberto com o app já aberto
@@ -109,7 +111,7 @@ window.addEventListener('hashchange', () => {
     if (r?.error) ui.authMsg = { text: r.error };
     else if (isLoggedIn()) useAccount(currentUser().id);
   }
-  render();
+  render(true);
 });
 
 document.addEventListener('click', (e) => {

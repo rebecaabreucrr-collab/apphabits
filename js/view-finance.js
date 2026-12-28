@@ -230,7 +230,7 @@ function sixMonths(m) {
 document.addEventListener('pointerover', (e) => {
   const t = e.target; if (!t.closest) return;
   const mon = t.closest('[data-bars]'); if (mon) { mon.closest('.card').querySelector('.fx-tip').innerHTML = mon.dataset.bars; return; }
-  const box = document.querySelector('.fx-where'); if (!box) return;
+  const box = document.querySelector('.fx-where:has(.fx-donut)'); if (!box) return;
   const sl = t.closest('[data-slice]'); const mid = box.querySelector('.fx-donut-mid');
   const li = sl && box.querySelector(`li[data-slice="${sl.dataset.slice}"]`);
   box.classList.toggle('has-hot', !!li);

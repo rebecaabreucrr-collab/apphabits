@@ -8,7 +8,7 @@ Roda como **plugin do WordPress** (endereço `seusite/minha-rotina/`), que tamb�
 Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 
 - Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/serene-bardeen-0zh7iw`**.
-- Versão atual: app `APP_VERSION = 62` (`js/config.js`), cache do service worker `minharotina-v62` (`sw.js`), plugin **1.17.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- Versão atual: app `APP_VERSION = 63` (`js/config.js`), cache do service worker `minharotina-v63` (`sw.js`), plugin **1.18.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
 
 ## Como entregar uma mudança (sempre igual)
 1. Fazer a mudança e testar (veja "Testes").
@@ -26,6 +26,7 @@ Nunca fazer commit de backup com dados pessoais (`*.json` de backup, `includes/b
 - `js/store.js`: estado único em `localStorage` (`minharotina.v1`), `save()`, `migrate()` (ajustes de versões antigas — adicionar migração aqui quando mudar formato/abas).
 - `js/defaults.js`: estado inicial, `TAB_DEFS` (abas possíveis), `CARD_NAMES`/`defaultHome` (cards da tela inicial), frases, ícones por categoria.
 - `js/ui.js`: `A` (ações de clique `data-act`), `C` (ações de mudança `data-change`), `sheet()` (janela de baixo), `toast()`, `rerender()`.
+- `js/back.js`: botão "Voltar para …" no topo de toda tela (desenhado pelo `app.js`), com a tela em que ela estava antes. Ao excluir o item da própria tela, sair com `leave()` e não `go()`.
 - `js/drag.js`: gestos. Mudar a ordem = `<ul data-sort="nome">` + `<li data-si>` com `dragHandle()` + `S.nome = (el) => lista`; deslizar a linha = `.swipe` com `.sw-body` e `swipeActs()`. Não usar setas ↑↓ (a usuária pediu para tirar).
 - `js/icons.js`: **todo emoji vira ícone de contorno** (mapa `EMOJI` → desenho em `P`). Emoji novo precisa entrar no mapa, senão aparece colorido (a usuária não quer emoji colorido).
 - `js/sync.js`: sincroniza celular e PC pelo WordPress (REST `/minha-rotina/v1/dados`, vence a mudança mais recente; recarrega a página se a chave de segurança do WP vencer).

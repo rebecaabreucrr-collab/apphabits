@@ -1012,3 +1012,9 @@ fieldset.rev:has(input[name=inc]:not(:checked)) { opacity: .55; }
 }
 @media (max-width: 899px) { .fx-chips { gap: 5px; } .fx-chips button.chip { padding: 8px 10px; font-size: 13px; } .fx-nav { gap: 5px; } .fx-nav button { font-size: 13px; padding: 10px 4px; }
   .fx-donut circle { stroke-width: 12; } .fx-donut-mid { inset: 18px; } .fx-donut-mid b { font-size: 12px; } }
+
+/* ===== Voltar para a tela anterior ===== */
+.back-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 14px 0 8px; margin: 0 0 6px; border-radius: 99px; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); font-size: 13.5px; }
+.back-pill .ic { width: 18px; height: 18px; color: var(--accent); stroke-width: 2.4; } .back-pill b { color: var(--text); }
+.page-head .back { display: none; }
+@media (min-width: 900px) { .back-pill { margin-bottom: 12px; } }

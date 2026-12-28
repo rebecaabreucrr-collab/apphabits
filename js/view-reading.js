@@ -1,7 +1,7 @@
 // Leitura: cronômetro, livros, páginas e anotações.
 import { state, save } from './store.js';
 import { esc, dateKey, fmtTimer, fmtMinutes, fmtShort, uid } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, empty, pageHead, bar, opt, ring, go, confirmSheet } from './ui.js';
+import { A, C, ui, sheet, rerender, toast, empty, pageHead, bar, opt, ring, go, confirmSheet, leave } from './ui.js';
 import { timerElapsed, readingDay, bookStats, markTypeDone } from './logic.js';
 import { iconize } from './icons.js';
 import { READ_POMO, pomoCard, pomoActions } from './view-study.js';
@@ -282,7 +282,7 @@ A.bookDel = (el) => confirmSheet('Excluir livro?', 'O livro e todo o diário de 
   state.books = state.books.filter((x) => x.id !== el.dataset.id);
   state.reading.sessions = state.reading.sessions.filter((s) => s.bookId !== el.dataset.id);
   if (state.reading.activeBookId === el.dataset.id) state.reading.activeBookId = null;
-  save(); go('#/leitura');
+  save(); leave('#/leitura');
 });
 
 export const routes = {

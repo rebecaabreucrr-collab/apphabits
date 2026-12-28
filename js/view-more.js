@@ -1,7 +1,7 @@
 // Aba "Mais": rotina fixa, treinos, perfil, backup e instalação.
 import { state, save, replaceState, resetState } from './store.js';
 import { esc, WD, WD_FULL, dateKey, uid } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, pageHead, opt, confirmSheet, go } from './ui.js';
+import { A, C, ui, sheet, rerender, toast, pageHead, opt, confirmSheet, go, leave } from './ui.js';
 import { taskSheet, avatarHtml, photoToDataUrl } from './forms.js';
 import { COLORS, TASK_TYPES, LAYOUTS, TAB_DEFS, DASH_NAMES, CARD_NAMES, SQUARE_NAMES, defaultHome, defaultState, PHRASES } from './defaults.js';
 import { svg } from './icons.js';
@@ -280,7 +280,7 @@ A.wDel = (el) => confirmSheet('Excluir treino?', 'Ele também sai do plano da se
   const id = el.dataset.w;
   state.workouts.list = state.workouts.list.filter((x) => x.id !== id);
   for (const d of Object.keys(state.workouts.plan)) if (state.workouts.plan[d] === id) state.workouts.plan[d] = null;
-  save(); go('#/treinos');
+  save(); leave('#/treinos');
 });
 A.exEdit = (el) => {
   const w = W(el.dataset.w); const e = w.exercises.find((x) => x.id === el.dataset.e);
