@@ -4,10 +4,11 @@ import { esc, dateKey, uid, fmtShort } from './utils.js';
 import { A, C, ui, sheet, rerender, toast, empty, opt, bar, confirmSheet, choiceSheet } from './ui.js';
 import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed } from './finance.js';
 import { goalProgress } from './view-goals.js';
+import { tabInvest, investCard } from './view-invest.js';
 import { COLORS } from './defaults.js';
 import { emojiGrid } from './forms.js';
 
-const TABS = { resumo: ['Visão geral', '🏠'], lanc: ['Movimentações', '💵'], orc: ['Orçamento', '🎯'] };
+const TABS = { resumo: ['Visão geral', '🏠'], lanc: ['Movimentações', '💵'], poup: ['Poupança', '🐷'], orc: ['Orçamento', '🎯'] };
 
 /* ---------------- ler foto ou arquivo (grátis, no aparelho) ---------------- */
 function readerCard() {
@@ -270,6 +271,7 @@ function tabResumo(m) {
     <div class="fx-stat yellow"><small>🐷 Índice de poupança</small><b>${idx}</b><em>${idxText}</em></div>
   </div>
   ${s.aPagar || late ? `<button class="card fx-due" data-act="finFilter" data-f="apagar"><span class="t-icon bg-soft-pink">🔔</span><span class="grow"><b>${s.aPagar ? `${money(s.aPagar)} a pagar neste mês` : 'Despesas vencidas'}</b>${late ? `<small class="late-txt">${late} vencida${late > 1 ? 's' : ''}</small>` : '<small>Toque para ver e marcar como paga</small>'}</span><span class="t-go">›</span></button>` : ''}
+  ${investCard()}
   <div class="fx-grid">
     <section class="card fx-card fx-where"><div class="card-head"><h2>Para onde foi o dinheiro</h2></div>
       ${list.length ? `<div class="fx-split">${donut(list, s.despesas)}<ul>${list.map((x, i) => `<li data-slice="${i}" data-name="${esc(x.name)}" data-v="${esc(money(x.v))}"><i style="background:${x.color}"></i><span class="fx-cat">${x.icon} ${esc(x.name)}</span><b class="${x.over ? 'late-txt' : ''}">${money(x.v)}</b></li>`).join('')}</ul></div>`
@@ -333,13 +335,13 @@ function renderFinance() {
   const m = ui.finMonth || thisMonth();
   ensureBills(m); ensureBills(thisMonth()); ensureBills(shiftMonth(thisMonth(), 1));
   const tab = TABS[ui.finTab] ? ui.finTab : 'resumo';
-  const body = tab === 'lanc' ? tabLanc(m) : tab === 'orc' ? tabOrc(m) : tabResumo(m);
+  const body = tab === 'lanc' ? tabLanc(m) : tab === 'orc' ? tabOrc(m) : tab === 'poup' ? tabInvest() : tabResumo(m);
   return `<div class="fx"><aside class="fx-side"><div class="fx-brand"><span class="fx-flower">🌸</span><h1>Minhas Finanças</h1></div>
     <nav class="fx-nav" aria-label="Finanças">${Object.entries(TABS).map(([k, [l, ic]]) => `<button class="${k === tab ? 'on' : ''}" data-act="finTab" data-t="${k}" ${k === tab ? 'aria-current="page"' : ''}><span>${ic}</span> ${l}</button>`).join('')}</nav>
-    <button class="btn small primary fx-new" data-act="finNew" data-k="despesa">+ Lançar</button></aside>
-  <div class="fx-main"><header class="fx-head"><h2>${TABS[tab][0]}</h2>
-    <div class="fx-month"><button class="icon-btn" data-act="finMonth" data-n="-1" aria-label="Mês anterior">‹</button><b>${monthLabel(m)}</b>
-    <button class="icon-btn" data-act="finMonth" data-n="1" aria-label="Próximo mês">›</button></div></header>
+    ${tab === 'poup' ? '' : '<button class="btn small primary fx-new" data-act="finNew" data-k="despesa">+ Lançar</button>'}</aside>
+  <div class="fx-main"><header class="fx-head"><h2>${tab === 'poup' ? 'Poupança e investimentos' : TABS[tab][0]}</h2>
+    ${tab === 'poup' ? '' : `<div class="fx-month"><button class="icon-btn" data-act="finMonth" data-n="-1" aria-label="Mês anterior">‹</button><b>${monthLabel(m)}</b>
+    <button class="icon-btn" data-act="finMonth" data-n="1" aria-label="Próximo mês">›</button></div>`}</header>
   ${body}</div></div>`;
 }
 

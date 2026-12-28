@@ -1018,3 +1018,24 @@ fieldset.rev:has(input[name=inc]:not(:checked)) { opacity: .55; }
 .back-pill .ic { width: 18px; height: 18px; color: var(--accent); stroke-width: 2.4; } .back-pill b { color: var(--text); }
 .page-head .back { display: none; }
 @media (min-width: 900px) { .back-pill { margin-bottom: 12px; } }
+
+/* ===== Poupança e investimentos ===== */
+@media (max-width: 899px) { .fx-nav { display: grid; grid-template-columns: auto auto auto auto; } .fx-nav button { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; padding: 8px 5px; letter-spacing: -.01em; min-width: 0; } .fx-nav .ic { width: 20px; height: 20px; } }
+.iv-note { margin: 0 2px 10px; } .iv-up { color: var(--fx-green-t) !important; }
+.iv-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 2px 0; } .iv-head h2 { font-size: 17px; }
+.iv-item { cursor: pointer; } .iv-item .fin-amt b { font-size: 17px; }
+.iv-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; } .iv-tags span { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+.iv-line { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 9px; } .iv-line small { font-size: 12px; } .iv-line b { display: block; font-size: 14px; color: var(--text); }
+.iv-cols { display: grid; } .iv-cols button { min-width: 0; border-radius: 12px; padding: 6px 0 4px; } .iv-cols button.on { background: var(--surface-2); } .iv-cols small { text-align: center; font-size: 11.5px; margin-top: 4px; } .iv-cols .on small { color: var(--text); font-weight: 800; }
+.iv-col { height: 130px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; border-bottom: 1px solid var(--line); } .iv-col i { width: min(26px, 62%); } .iv-col i:first-child { border-radius: 4px 4px 0 0; }
+.iv-col .base, .fx-legend .base { background: var(--fx-1); } .iv-col .gain, .fx-legend .gain { background: var(--fx-5); }
+.iv-sim { align-items: flex-end; margin-bottom: 8px; }
+.iv-rates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-bottom: 10px; } .iv-rates div { background: var(--surface-2); border-radius: 14px; padding: 8px 2px; } .iv-rates small { font-size: 11px; } .iv-rates b { font-size: 15px; }
+.iv-empty { text-align: center; padding: 26px 18px; } .iv-empty h3 { margin: 8px 0 4px; }
+.iv-rate { width: 108px; flex: none; }
+.iv-big { text-align: center; margin-bottom: 12px; } .iv-big b { font-size: 32px; letter-spacing: -.02em; }
+.iv-sum { background: var(--surface-2); border-radius: 16px; padding: 4px 14px; } .iv-sum div { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; font-size: 14.5px; } .iv-sum div + div { border-top: 1px solid var(--line); } .iv-sum b { white-space: nowrap; } .iv-net { font-size: 17px; }
+.iv-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; } .iv-btns .btn { padding: 0 8px; font-size: 14.5px; }
+.iv-detail h4 { margin: 14px 0 0; } .iv-detail .mini-list li { flex-direction: row !important; align-items: center !important; padding-right: 0 !important; } .iv-detail .mini-list li > .icon-btn { position: static !important; }
+.iv-lots summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+@media (min-width: 900px) { .iv-items { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; } .iv-items .card { margin: 0; } }

@@ -47,7 +47,7 @@ function renderMore() {
     ${item('#/agenda', '📅', 'Agenda', 'Compromissos e Google Agenda', 'sky')}
     ${item('#/metas', '🎯', 'Metas e desafio', 'Objetivos do mês e do ano, desafio de 20 dias', 'violet')}
     ${item('#/sono', '🌙', 'Sono', 'Horários, qualidade e meta de horas', 'sky')}
-    ${item('#/financas', '👛', 'Finanças', 'Visão geral, movimentações, orçamento e leitura de fotos', 'violet')}
+    ${item('#/financas', '👛', 'Finanças', 'Visão geral, movimentações, poupança, investimentos e orçamento', 'violet')}
     ${item('#/relatorio', '📊', 'Relatório', 'Semana, mês e ano, sequências e dias de pausa', 'pink')}
     ${item('#/ciclo', '🌸', 'Meu ciclo', 'Menstruação, período fértil e ovulação', 'pink')}
     ${item('#/estudo', '📚', 'Estudo', 'Cronômetro, matérias, onde parei e histórico', 'sky')}

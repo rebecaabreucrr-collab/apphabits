@@ -339,6 +339,8 @@ export const DEFAULT_FIN_CATEGORIES = [
   { id: 'fr-outros', name: 'Outras receitas', icon: '🐷', color: 'violet', kind: 'receita', limit: 0 },
 ];
 export const defaultFinance = () => ({ categories: DEFAULT_FIN_CATEGORIES.map((c) => ({ ...c })), totalLimit: 0, entries: [], bills: [],
+  // poupança e investimentos: separado de receitas e despesas (taxas de dez/2026; dá para atualizar no app)
+  invest: { items: [], rates: [{ from: '2000-01-01', selic: 13.75, cdi: 13.65, ipca: 4.82, poup: 0.67 }], ratesOn: '', sim: { monthly: 0, id: '' } },
   // extratos com nomes: conta só o meu; com os dois nomes, conta a metade
   names: { on: true, me: 'Rebeca', partner: 'Edy' } });
 

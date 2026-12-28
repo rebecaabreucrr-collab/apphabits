@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Minha Rotina
  * Description:       App de rotina, hábitos e autocuidado dentro do WordPress. Abra em /minha-rotina/ (somente usuárias logadas).
- * Version: 1.18.1
+ * Version: 1.19.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Rebeca
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'MR_VERSION', '1.18.1' );
+define( 'MR_VERSION', '1.19.0' );
 define( 'MR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MR_URL', plugin_dir_url( __FILE__ ) );
 require_once MR_DIR . 'includes/google-agenda.php';
@@ -177,7 +177,28 @@ add_action( 'rest_api_init', function () {
 		array( 'methods' => 'GET', 'callback' => 'mr_sync_get', 'permission_callback' => 'mr_can_access' ),
 		array( 'methods' => 'POST', 'callback' => 'mr_sync_post', 'permission_callback' => 'mr_can_access' ),
 	) );
+	register_rest_route( 'minha-rotina/v1', '/taxas', array( 'methods' => 'GET', 'callback' => 'mr_taxas', 'permission_callback' => 'mr_can_access' ) );
 } );
+/** taxas públicas do Banco Central (Selic, CDI, IPCA 12 meses e poupança); guarda por 6 horas */
+function mr_taxas() {
+	$taxas = get_transient( 'minha_rotina_taxas' );
+	if ( is_array( $taxas ) ) return new WP_REST_Response( $taxas, 200 );
+	$taxas  = array();
+	$series = array( 'selic' => array( 432, 1 ), 'cdi' => array( 4389, 1 ), 'ipca' => array( 433, 12 ), 'poup' => array( 195, 1 ) ); // IPCA = 12 índices mensais acumulados
+	foreach ( $series as $nome => $serie ) {
+		$res = wp_remote_get( 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.' . $serie[0] . '/dados/ultimos/' . $serie[1] . '?formato=json', array( 'timeout' => 8 ) );
+		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) continue;
+		$j = json_decode( wp_remote_retrieve_body( $res ), true );
+		$v = is_array( $j ) ? array_filter( array_column( $j, 'valor' ), 'is_numeric' ) : array();
+		if ( count( $v ) !== $serie[1] ) continue;
+		$ac = 1;
+		foreach ( $v as $x ) $ac *= 1 + $x / 100;
+		$taxas[ $nome ] = 1 === $serie[1] ? (float) $v[0] : round( ( $ac - 1 ) * 100, 2 );
+	}
+	if ( ! $taxas ) return new WP_Error( 'mr_taxas', 'Não consegui falar com o Banco Central agora.', array( 'status' => 502 ) );
+	if ( count( $taxas ) === count( $series ) ) set_transient( 'minha_rotina_taxas', $taxas, 6 * HOUR_IN_SECONDS );
+	return new WP_REST_Response( $taxas, 200 );
+}
 function mr_sync_get() {
 	$uid  = get_current_user_id();
 	$json = get_user_meta( $uid, 'minha_rotina_dados', true );
