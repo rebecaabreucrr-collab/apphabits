@@ -1,4 +1,4 @@
-// Botão "Voltar" no topo de todas as telas: lembra por onde a pessoa passou.
+// Botão "Voltar" no topo das telas (menos na página inicial): lembra por onde a pessoa passou.
 // Usa o próprio histórico do navegador (history.state.mr = posição), então combina com o gesto de voltar do celular.
 import { svg } from './icons.js';
 import { A } from './ui.js';
@@ -23,9 +23,9 @@ function prevIndex() {
   for (let i = at - 1; i >= 0; i--) if (trail[i] && trail[i] !== trail[at] && !SKIP.includes(trail[i])) return i;
   return -1;
 }
-/** sem tela anterior (app aberto direto nela), volta para Hoje; em Hoje não aparece */
+/** sem tela anterior (app aberto direto nela), volta para Hoje; em Hoje (página inicial) não aparece */
 export function backButton(path) {
-  if (prevIndex() < 0 && path === 'hoje') return '';
+  if (path === 'hoje') return '';
   return `<button type="button" class="back-pill" data-act="goBack">${svg('back')}<b>Voltar</b></button>`;
 }
 A.goBack = () => { const i = prevIndex(); if (i < 0) location.hash = '#/hoje'; else history.go(i - at); };

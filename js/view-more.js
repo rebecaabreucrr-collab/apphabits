@@ -102,11 +102,11 @@ function renderTabs() {
   const on = state.settings.tabs;
   const off = OPTIONAL_TABS.filter((id) => !on.some((t) => t.id === id));
   return `${pageHead('Barra de baixo', '#/mais')}
-  <p class="sub">Escolha até 6 abas para a barra de baixo, mude o nome e arraste pelos pontinhos para mudar a ordem. "Hoje" e "Mais" ficam sempre. As que não estiverem aqui continuam em Mais.</p>
+  <p class="sub">Escolha até 6 abas para a barra de baixo, toque para mudar o nome, segure e arraste para mudar a ordem. "Hoje" e "Mais" ficam sempre. As que não estiverem aqui continuam em Mais.</p>
   <section class="card"><h2>Na barra</h2><ul class="mini-list tabs-edit" data-sort="tabs">
     <li class="fixed"><span class="t-icon bg-soft-rose">${svg(TAB_DEFS.hoje.icon)}</span><div class="grow"><b>Hoje</b><small>fixa</small></div></li>
     ${on.map((t, i) => `<li data-si>${dragHandle(t.label)}<span class="t-icon bg-soft-violet">${svg(TAB_DEFS[t.id].icon)}</span>
-      <input class="tab-name grow" value="${esc(t.label)}" data-change="tabLabel" data-i="${i}" aria-label="Nome da aba">
+      <button type="button" class="tab-name grow" data-act="tabName" data-i="${i}"><b>${esc(t.label)}</b></button>
       ${trashBtn('tabOff', `data-i="${i}"`, `Tirar ${t.label} da barra`)}</li>`).join('')}
     <li class="fixed"><span class="t-icon bg-soft-rose">${svg(TAB_DEFS.mais.icon)}</span><div class="grow"><b>Mais</b><small>fixa</small></div></li>
   </ul></section>
@@ -120,7 +120,11 @@ A.tabOn = (el) => {
 };
 A.tabOff = (el) => { state.settings.tabs.splice(Number(el.dataset.i), 1); save(); rerender(); };
 S.tabs = () => state.settings.tabs;
-C.tabLabel = (el) => { const t = state.settings.tabs[Number(el.dataset.i)]; t.label = el.value.trim().slice(0, 12) || TAB_DEFS[t.id].label; save(); rerender(); };
+A.tabName = (el) => {
+  const t = state.settings.tabs[Number(el.dataset.i)];
+  sheet('Nome da aba', `<form class="form"><label class="field"><span>Nome (até 12 letras)</span><input name="label" maxlength="12" value="${esc(t.label)}" placeholder="${TAB_DEFS[t.id].label}"></label><button class="btn primary block">Salvar</button></form>`,
+    { onSubmit: (fd) => { t.label = String(fd.get('label')).trim().slice(0, 12) || TAB_DEFS[t.id].label; save(); } });
+};
 A.tabsReset = () => { state.settings.tabs = ['desafio', 'leitura', 'cuidados'].map((id) => ({ id, label: TAB_DEFS[id].label })); save(); rerender(); };
 
 /* ---------- Tela inicial ---------- */
@@ -147,7 +151,7 @@ const BLOCK_OPTS = {
 function renderHomeCfg() {
   const H = state.settings.home;
   return `${pageHead('Tela Hoje', '#/mais')}
-  <p class="sub">Marque o que quer ver, arraste para mudar a ordem e toque em Opções para ajustar.</p>
+  <p class="sub">Marque o que quer ver, segure e arraste para mudar a ordem e toque em Opções para ajustar.</p>
   <ul class="list home-cfg" data-sort="dash">${state.settings.dash.map((x, i) => { const open = ui.homeOpen === x.id; return `<li data-si class="${open ? 'open' : ''}"><div class="hc-row">${dragHandle(DASH_NAMES[x.id])}<label class="toggle-line grow"><input type="checkbox" data-change="dashToggle" data-i="${i}" ${x.on ? 'checked' : ''}><span><b>${DASH_NAMES[x.id]}</b></span></label>
     ${BLOCK_OPTS[x.id] ? `<button class="link" data-act="homeOpts" data-k="${x.id}" aria-expanded="${open}" aria-label="Opções de ${DASH_NAMES[x.id]}">${open ? 'Fechar' : 'Opções'}</button>` : ''}</div>
     ${open && BLOCK_OPTS[x.id] ? `<div class="hc-opts">${BLOCK_OPTS[x.id](H)}</div>` : ''}</li>`; }).join('')}</ul>
@@ -158,7 +162,7 @@ A.homeOpts = (el) => { ui.homeOpen = ui.homeOpen === el.dataset.k ? '' : el.data
 const waterSelect = () => `<select class="mini-select" data-change="waterGoal" aria-label="Meta de água por dia">${[...new Set([1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, state.water.goal])].sort((a, b) => a - b).map((v) => opt(v, `${v} ml`, state.water.goal)).join('')}</select>`;
 C.waterGoal = (el) => { state.water.goal = Number(el.value); save(); toast('Meta de água atualizada'); rerender(); };
 A.waterGoalEdit = () => sheet('Meta de água', `<div class="form"><div class="toggle-row"><span><b>Quanto beber por dia</b></span>${waterSelect()}</div><button class="btn primary block" data-act="closeSheet">Pronto</button></div>`);
-C.dashToggle = (el) => { state.settings.dash[Number(el.dataset.i)].on = el.checked; save(); if (ui.homeOpen === 'cards') rerender(); };
+C.dashToggle = (el) => { const x = state.settings.dash[Number(el.dataset.i)]; x.on = el.checked; save(); toast(`${DASH_NAMES[x.id]}: ${x.on ? 'aparece' : 'não aparece mais'} na página inicial`); if (ui.homeOpen === 'cards') rerender(); };
 S.dash = () => state.settings.dash;
 C.homeFlag = (el) => { state.settings.home[el.dataset.k] = el.checked; save(); };
 A.homeSquare = (el) => { state.settings.home.square2 = el.dataset.k; save(); rerender(); toast(el.dataset.k === 'nenhum' ? 'Hábitos agora ocupa a largura toda' : `Quadrado: ${SQUARE_NAMES[el.dataset.k]}`); };

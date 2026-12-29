@@ -1,14 +1,35 @@
-// Gestos (dedo e mouse): arrastar para mudar a ordem e deslizar a linha para mostrar Editar / Excluir.
+// Gestos (dedo e mouse): segurar a linha e arrastar para mudar a ordem, e deslizar a linha para mostrar Editar / Excluir.
 import { rerender } from './ui.js';
 import { save } from './store.js';
 import { svg } from './icons.js';
 import { esc } from './utils.js';
 
+/* ---------- Segurar e arrastar ----------
+   Mouse: arrasta assim que mexe. Dedo: segura um instante (para a página continuar rolando) e arrasta.
+   Um toque normal continua abrindo ou marcando a linha. */
+let hold = null, lifted = false, blockClick = false;
+export function holdDrag(e, el, start) {
+  if (hold || lifted) return;
+  const touch = e.pointerType !== 'mouse';
+  const go = () => { const h = hold; hold = null; if (!h || !el.isConnected) return; clearTimeout(h.timer); lifted = true; blockClick = true; document.activeElement?.blur?.(); start({ pointerId: h.id, clientX: h.x, clientY: h.y }); };
+  hold = { id: e.pointerId, x: e.clientX, y: e.clientY, touch, go, timer: touch ? setTimeout(go, 200) : 0 };
+}
+const drop = () => { if (hold) clearTimeout(hold.timer); hold = null; lifted = false; };
+document.addEventListener('pointermove', (e) => {
+  if (!hold || e.pointerId !== hold.id) return;
+  const far = Math.hypot(e.clientX - hold.x, e.clientY - hold.y);
+  if (hold.touch) { if (far > 9) drop(); } else if (far > 5) hold.go();
+}, true);
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { drop(); if (blockClick) setTimeout(() => { blockClick = false; }, 350); });
+document.addEventListener('touchmove', (e) => { if (lifted && e.cancelable) e.preventDefault(); }, { passive: false }); // arrastando, a página não rola
+document.addEventListener('contextmenu', (e) => { if (lifted || hold?.touch) e.preventDefault(); });
+document.addEventListener('dragstart', (e) => { if (e.target.closest?.('[data-si], .kb-card')) e.preventDefault(); });
+
 /* ---------- Mudar a ordem ----------
    <ul data-sort="nome"><li data-si> … dragHandle … </li></ul>  +  S.nome = (el) => lista a reordenar
-   Itens sem data-si ficam fixos. */
+   Itens sem data-si ficam fixos. A linha toda arrasta; o dragHandle é invisível e serve só para as setas do teclado. */
 export const S = {};
-export const dragHandle = (name = '') => `<button type="button" class="drag-h" aria-label="Arrastar ${esc(name)} para mudar a ordem (ou use as setas do teclado)" title="Segure e arraste">${svg('grip')}</button>`;
+export const dragHandle = (name = '') => `<button type="button" class="drag-h" aria-label="Mudar a ordem de ${esc(name)}: use as setas do teclado">${svg('grip')}</button>`;
 export const trashBtn = (act, data, label = 'Excluir') => `<button type="button" class="icon-btn sm trash-btn" data-act="${act}" ${data} aria-label="${esc(label)}" title="${esc(label)}">${svg('trash')}</button>`;
 
 const itemsOf = (list) => [...list.children].filter((x) => x.hasAttribute('data-si'));
@@ -22,9 +43,11 @@ function move(list, from, to) {
 
 let d = null; // arraste em andamento
 document.addEventListener('pointerdown', (e) => {
-  const h = e.target.closest?.('.drag-h'); if (!h || e.button > 0 || d) return;
-  const list = h.closest('[data-sort]'), li = h.closest('[data-si]'); if (!list || !li) return;
-  e.preventDefault();
+  const li = e.target.closest?.('[data-si]'), list = li?.parentElement; if (!list?.dataset.sort || e.button > 0 || d) return;
+  const no = e.target.closest('.trash-btn, .hc-opts, select, textarea'); if (no && li.contains(no)) return;
+  holdDrag(e, li, (at) => lift(at, list, li));
+});
+function lift(e, list, li) {
   const items = itemsOf(list), from = items.indexOf(li);
   const box = items.map((x) => { const r = x.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, mid: r.top + scrollY + r.height / 2 }; });
   const gap = items.length > 1 ? box[1].top - box[0].bottom : 0;
@@ -32,7 +55,7 @@ document.addEventListener('pointerdown', (e) => {
   li.classList.add('dragging'); list.classList.add('sorting'); document.body.classList.add('is-dragging');
   navigator.vibrate?.(10);
   d.raf = requestAnimationFrame(autoScroll);
-});
+}
 function paint() {
   const { items, box, from, li, step } = d;
   const lo = box[0].top - box[from].top, hi = box[box.length - 1].bottom - box[from].bottom;
@@ -77,7 +100,7 @@ document.addEventListener('keydown', (e) => {
    <li class="swipe"><div class="sw-body">…</div><div class="sw-acts">botões</div></li> */
 export const swipeActs = (list) => `<div class="sw-acts" inert>${list.map((x) => `<button type="button" class="sw-btn ${x.cls}" data-act="${x.act}" ${x.data}><span>${svg(x.icon)}</span><small>${x.label}</small></button>`).join('')}</div>`;
 
-let s = null, openRow = null, blockClick = false;
+let s = null, openRow = null;
 const setX = (row, x) => row.style.setProperty('--dx', `${x}px`);
 function openSwipe(row) {
   if (openRow && openRow !== row) closeSwipe();

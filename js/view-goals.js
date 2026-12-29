@@ -79,7 +79,7 @@ function goalCard(g) {
   const tag = ok ? (g.doneOn ? `Concluída em ${monthFull(g.doneOn.slice(0, 7)).toLowerCase()}` : 'Meta alcançada!') : late ? `Era para ${monthFull(m).toLowerCase()}` : p.pace;
   return `<article class="kb-card ${ok ? 'done' : ''}" data-act="goalOpen" data-id="${g.id}">${coverHtml(g.cover)}
     <div class="kb-body"><div class="kb-title"><span class="t-icon bg-soft-${g.color || 'violet'}">${g.icon || '🎯'}</span><b class="grow">${esc(g.title)}</b>
-      <button type="button" class="kb-grip" data-act="goalGrip" aria-label="Arrastar ${esc(g.title)} para outro mês (ou use as setas do teclado)" title="Segure e arraste">${svg('grip')}</button></div>
+      <button type="button" class="kb-grip" data-act="goalGrip" aria-label="Mudar ${esc(g.title)} de mês: use as setas do teclado">${svg('grip')}</button></div>
     <div class="row between"><small>${fmtVal(g, p.cur)} de ${fmtVal(g, p.target)}</small><b class="goal-pct">${Math.round(p.pct * 100)}%</b></div>${bar(p.pct)}
     ${tag ? `<small class="${ok ? 'goal-ok' : late ? 'late-txt' : ''}">${ok ? '🏆 ' : ''}${tag}</small>` : ''}</div></article>`;
 }
@@ -131,7 +131,7 @@ function renderGoals() {
   keepScroll();
   return `<header class="page-head top"><h1>Metas</h1><div class="ph-right"><button class="link" data-act="goalNew">+ Meta</button></div></header>
   ${challengeBlock()}
-  ${G().length ? `<p class="small muted kb-hint">Arraste pelos pontinhos para mudar o mês de conclusão.</p>${board()}`
+  ${G().length ? `<p class="small muted kb-hint">Segure uma meta e arraste para mudar o mês de conclusão.</p>${board()}`
     : empty('🎯', 'Nenhuma meta ainda', 'Ex.: ler 12 livros no ano, guardar R$ 5.000, 100 horas de inglês, treinar 150 dias.', '<button class="btn primary" data-act="goalNew">+ Criar meta</button>')}`;
 }
 

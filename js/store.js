@@ -56,6 +56,13 @@ function migrate(s) {
   for (const d of ['resumo', 'semana', 'agua', 'cards', 'rotina', 'desafio', 'frase']) {
     if (!s.settings.dash.some((x) => x.id === d)) s.settings.dash[d === 'frase' ? 'unshift' : 'push']({ id: d, on: true });
   }
+  // a rotina do dia volta para a página inicial, logo depois da semana (uma vez; podia ter sido desmarcada sem querer ao arrastar)
+  if (!s.profile.rotinaBack) {
+    s.profile.rotinaBack = true;
+    const D = s.settings.dash, r = D.splice(D.findIndex((x) => x.id === 'rotina'), 1)[0]; r.on = true;
+    const at = Math.max(...['semana', 'resumo', 'frase'].map((id) => D.findIndex((x) => x.id === id && x.on)));
+    D.splice(Math.min(at + 1, 3), 0, r);
+  }
   if (!s.profile.phraseMigrated) {
     const fr = s.settings.dash.find((x) => x.id === 'frase'); if (fr) fr.on = true;
     s.profile.phraseMigrated = true;

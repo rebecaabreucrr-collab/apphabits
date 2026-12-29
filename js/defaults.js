@@ -171,8 +171,8 @@ export function defaultState() {
       layout: 'rosa', // rosa | lavanda | ceu | minimal
       theme: 'auto', // auto | light | dark
       tabs: [{ id: 'desafio', label: 'Desafio' }, { id: 'leitura', label: 'Leitura' }, { id: 'cuidados', label: 'Cuidados' }],
-      dash: [{ id: 'frase', on: true }, { id: 'resumo', on: true }, { id: 'semana', on: true }, { id: 'agua', on: true }, { id: 'cards', on: true },
-        { id: 'rotina', on: true }, { id: 'desafio', on: true }],
+      dash: [{ id: 'frase', on: true }, { id: 'resumo', on: true }, { id: 'semana', on: true }, { id: 'rotina', on: true },
+        { id: 'agua', on: true }, { id: 'cards', on: true }, { id: 'desafio', on: true }],
       home: defaultHome(),
     },
 

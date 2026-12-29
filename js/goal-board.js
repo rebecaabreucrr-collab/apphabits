@@ -1,14 +1,16 @@
-// Quadro de metas (tipo Trello): arrastar o card pela alça para outra coluna, com dedo ou mouse.
+// Quadro de metas (tipo Trello): segurar o card e arrastar para outra coluna, com dedo ou mouse.
 import { ui } from './ui.js';
+import { holdDrag } from './drag.js';
 
 let onDrop = () => {};
 export const setDrop = (f) => { onDrop = f; };
 let d = null;
 
 document.addEventListener('pointerdown', (e) => {
-  const grip = e.target.closest?.('.kb-grip'); if (!grip || e.button > 0 || d) return;
-  const card = grip.closest('.kb-card'), board = grip.closest('.kb-board'); if (!card || !board) return;
-  e.preventDefault();
+  const card = e.target.closest?.('.kb-card'), board = card?.closest('.kb-board'); if (!board || e.button > 0 || d) return;
+  holdDrag(e, card, (at) => lift(at, card, board));
+});
+function lift(e, card, board) {
   const r = card.getBoundingClientRect();
   const fly = card.cloneNode(true); fly.classList.add('kb-fly'); fly.style.cssText = `width:${r.width}px;left:${r.left}px;top:${r.top}px`;
   const slot = document.createElement('div'); slot.className = 'kb-slot'; slot.style.height = `${r.height}px`;
@@ -17,7 +19,7 @@ document.addEventListener('pointerdown', (e) => {
   d = { id: e.pointerId, card, board, fly, slot, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
   navigator.vibrate?.(10);
   d.raf = requestAnimationFrame(tick);
-});
+}
 function place() {
   const { board, card, slot, fly } = d;
   fly.style.left = `${d.x - d.dx}px`; fly.style.top = `${d.y - d.dy}px`;

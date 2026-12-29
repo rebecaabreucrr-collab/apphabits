@@ -181,7 +181,7 @@ function renderSkincareEdit() {
       </li>`).join('')}</ol>` : '<p class="muted">Nenhum passo ainda.</p>'}</section>`;
   };
   return `${pageHead('Passos do skincare', '#/cuidados')}
-    <p class="sub">Defina os produtos e a forma de aplicar. Toque num passo para editar e arraste pelos pontinhos para mudar a ordem.</p>${block('am')}${block('pm')}`;
+    <p class="sub">Defina os produtos e a forma de aplicar. Toque num passo para editar e segure e arraste para mudar a ordem.</p>${block('am')}${block('pm')}`;
 }
 A.skinStep = (el) => {
   const r = el.dataset.r; const steps = state.skincare[r].steps;

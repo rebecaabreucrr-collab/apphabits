@@ -517,7 +517,7 @@ small { display: block; color: var(--muted); font-size: 13px; }
 .lo-minimal i { background: #f5f3f7; border: 1.5px solid #ece8ef; } .lo-minimal i:first-child { border-color: #ec4899; }
 .tabs-edit li { flex-direction: row !important; align-items: center !important; padding-right: 0 !important; gap: 8px !important; }
 .tabs-edit li.fixed { opacity: .65; }
-.tab-name { border: 1.5px solid var(--line); background: var(--surface-2); border-radius: 10px; padding: 8px 10px; min-width: 0; font-weight: 600; }
+.tab-name { min-width: 0; padding: 8px 0; text-align: left; color: var(--text); }
 .cal-d em.sx { position: absolute; top: 2px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--c-violet); border: 1.5px solid var(--surface); }
 .lg-sex { background: var(--c-violet); }
 .square { aspect-ratio: auto; min-height: 172px; gap: 6px; }
@@ -943,15 +943,16 @@ fieldset.rev:has(input[name=inc]:not(:checked)) { opacity: .55; }
 .sw-hint { margin: -6px 0 8px; font-size: 12.5px; color: var(--muted); }
 
 /* ===== Arrastar para mudar a ordem ===== */
-.drag-h { flex: none; width: 32px; height: 44px; margin: -6px 0 -6px -8px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; border-radius: 10px;
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.drag-h .ic { width: 22px; height: 22px; }
+[data-si], .kb-board .kb-card { position: relative; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-si] :is(input, textarea, select) { -webkit-user-select: text; user-select: text; }
+/* invisível: só para mudar a ordem com as setas do teclado */
+.drag-h, .kb-grip { position: absolute; top: 6px; left: 2px; width: 30px; height: 30px; display: grid; place-items: center; opacity: 0; pointer-events: none; color: var(--accent); background: var(--surface); border-radius: 10px; z-index: 2; }
+.drag-h:focus-visible, .kb-grip:focus-visible { opacity: 1; } .drag-h .ic, .kb-grip .ic { width: 20px; height: 20px; }
 .sorting > [data-si] { transition: transform .18s ease; }
 .sorting > [data-si].dragging { transition: none; position: relative; z-index: 5; background: var(--surface); border-radius: 14px; box-shadow: 0 10px 28px rgba(80, 30, 90, .25); }
 .is-dragging, .is-dragging * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
 .trash-btn { color: var(--danger); } .trash-btn .ic { width: 17px; height: 17px; }
-.tabs-edit li.fixed { padding-left: 32px; }
-.list > li:has(> .drag-h) { padding-left: 12px; } .row-li .toggle-line, .list > li .toggle-line { align-items: center; }
+.row-li .toggle-line, .list > li .toggle-line { align-items: center; }
 
 /* ===== Finanças: visão geral ===== */
 :root { --fx-1: #8f7bd8; --fx-2: #e8915f; --fx-3: #3f8fd0; --fx-4: #d6a52f; --fx-5: #3a9c7c; --fx-6: #ee94b8; --fx-rest: #b9b0bd; --fx-in: #3a9c7c; --fx-out: #ee94b8;
@@ -1061,7 +1062,7 @@ fieldset.rev:has(input[name=inc]:not(:checked)) { opacity: .55; }
 .kb-body { padding: 11px 12px 12px; } .kb-body .bar { margin: 6px 0; }
 .kb-title { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; } .kb-title b { font-size: 15px; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; } .kb-title .t-icon { width: 34px; height: 34px; border-radius: 11px; }
 .kb-body .goal-pct { font-size: 15px; } .kb-body .row.between { align-items: baseline; }
-.kb-grip { flex: none; width: 36px; height: 40px; margin: -6px -8px -6px 0; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; border-radius: 10px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } .kb-grip .ic { width: 20px; height: 20px; }
+
 .kb-add { display: block; width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px; text-align: left; font-size: 14px; font-weight: 600; color: var(--muted); } .kb-add:hover { background: var(--surface); }
 .kb-away { display: none; } .kb-slot { border-radius: 16px; background: color-mix(in srgb, var(--accent) 14%, transparent); border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); flex: none; }
 .kb-fly { position: fixed; z-index: 200; margin: 0; pointer-events: none; transform: rotate(2.5deg); box-shadow: 0 16px 40px rgba(80, 30, 90, .32); }
