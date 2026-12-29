@@ -10,7 +10,7 @@ import { APP_VERSION } from './config.js';
 import { syncInfo, syncNow } from './sync.js';
 import { toMin } from './utils.js';
 import { trainDays } from './logic.js';
-import { S, dragHandle, trashBtn } from './drag.js';
+import { S, dragHandle, trashBtn, swipeActs, closeSwipe } from './drag.js';
 
 const item = (href, icon, title, sub, color = 'rose') => `<a class="menu-item" href="${href}"><span class="t-icon bg-soft-${color}">${icon}</span>
   <div class="grow"><b>${title}</b><small>${sub}</small></div><span class="t-go">›</span></a>`;
@@ -182,17 +182,22 @@ function renderRoutine(p) {
   const dayFilter = ui.routineFilter ?? -1;
   const list = dayFilter < 0 ? sorted : sorted.filter((r) => r.days.includes(dayFilter));
   return `${pageHead('Rotina fixa', p?.get?.('de') === 'hoje' ? '#/hoje' : '#/mais', '<button class="link" data-act="routineNew">+ Tarefa</button>')}
-  <p class="sub">Essas tarefas aparecem automaticamente nos dias escolhidos. Toque para editar.</p>
+  <p class="sub">Essas tarefas aparecem automaticamente nos dias escolhidos. Arraste para o lado para editar ou excluir.</p>
   <div class="chips scroll">${[[-1, 'Todos'], ...[1, 2, 3, 4, 5, 6, 0].map((d) => [d, WD[d]])].map(([d, l]) =>
     `<button class="chip ${d === dayFilter ? 'on' : ''}" data-act="routineFilter" data-d="${d}">${l}</button>`).join('')}</div>
-  <ul class="list routine">${list.map((r) => `<li data-act="routineEdit" data-id="${r.id}">
+  <ul class="list routine">${list.map((r) => `<li class="swipe"><div class="sw-body" data-act="routineEdit" data-id="${r.id}">
     <span class="t-time">${esc(r.time || '—')}</span><span class="t-icon bg-soft-${r.color || 'rose'}">${r.icon}</span>
     <div class="grow"><b>${esc(r.title)}</b><small>${r.days.length === 7 ? 'Todos os dias' : r.days.map((d) => WD[d]).join(r.flexWeekly ? ' ou ' : ', ')}${r.end ? ` · até ${r.end}` : ''}${r.type !== 'normal' ? ' · ' + TASK_TYPES[r.type].split(' (')[0] : ''}</small></div>
-    <span class="t-go">›</span></li>`).join('')}</ul>
+    <span class="t-go">›</span></div>${swipeActs([{ act: 'routineEdit', data: `data-id="${r.id}"`, icon: 'pencil', label: 'Editar', cls: 'sw-edit' }, { act: 'routineDel', data: `data-id="${r.id}"`, icon: 'trash', label: 'Excluir', cls: 'sw-del' }])}</li>`).join('')}</ul>
   <button class="btn primary block" data-act="routineNew">+ Nova tarefa fixa</button>`;
 }
 A.routineFilter = (el) => { ui.routineFilter = Number(el.dataset.d); rerender(); };
-A.routineEdit = (el) => taskSheet(state.routine.find((r) => r.id === el.dataset.id));
+A.routineEdit = (el) => { closeSwipe(); taskSheet(state.routine.find((r) => r.id === el.dataset.id)); };
+A.routineDel = (el) => {
+  closeSwipe();
+  const t = state.routine.find((r) => r.id === el.dataset.id); if (!t) return;
+  confirmSheet('Excluir da rotina?', `"${t.title}" deixa de aparecer em todos os dias.`, 'Excluir', () => { state.routine = state.routine.filter((r) => r !== t); save(); toast('Tarefa excluída'); });
+};
 A.routineNew = () => taskSheet(undefined, { defaultRepeat: 'routine' });
 
 /* ---------- Treinos ---------- */

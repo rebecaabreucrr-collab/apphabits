@@ -929,10 +929,15 @@ fieldset.rev:has(input[name=inc]:not(:checked)) { opacity: .55; }
 /* ===== Deslizar a linha (Editar / Excluir) ===== */
 .task.swipe { display: block; padding: 0; overflow: hidden; touch-action: pan-y; --dx: 0px; }
 .task.swipe.now { padding: 0; }
+.list > li.swipe { display: block; position: relative; padding: 0; overflow: hidden; touch-action: pan-y; --dx: 0px; } .list > li.swipe .sw-body { gap: 12px; padding: 12px 14px; cursor: pointer; } .list > li.swipe .sw-acts { padding-right: 12px; }
+.swipe { -webkit-touch-callout: none; }
+/* com uma linha aberta, o + não cobre o Excluir */
+body:has(.sw-open) .fab { opacity: 0; pointer-events: none; }
 .sw-body { display: flex; align-items: center; gap: 8px; padding: 6px 0; transform: translateX(var(--dx)); transition: transform .22s ease; -webkit-user-select: none; user-select: none; }
 .task.now .sw-body { padding: 6px 8px; }
 .sw-acts { position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px;
   transform: translateX(calc(100% + var(--dx))); transition: transform .22s ease; }
+.sw-r .sw-acts { right: auto; left: 0; padding: 0 12px 0 4px; transform: translateX(calc(-100% + var(--dx))); } .list > li.sw-r .sw-acts { padding: 0 0 0 12px; }
 .sw-drag .sw-body, .sw-drag .sw-acts { transition: none; }
 .sw-drag { cursor: grabbing; }
 .sw-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 62px; }

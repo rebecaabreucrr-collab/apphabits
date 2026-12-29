@@ -382,7 +382,7 @@ export function renderToday() {
     cards: tiles(k),
     rotina: `<section class="card" id="rotina-card">
       <div class="card-head"><h2>Rotina do dia</h2><button class="link" data-act="addTask">+ Adicionar</button></div>
-      ${tasks.length ? '<p class="sw-hint">Arraste a tarefa para a esquerda para editar ou excluir.</p>' : ''}
+      ${tasks.length ? '<p class="sw-hint">Arraste a tarefa para o lado para editar ou excluir.</p>' : ''}
       ${H.showFilters ? `<div class="seg filter-seg">${[['', 'Todas'], ...Object.entries(FILTERS)].map(([key, l]) => `<button class="${(f || '') === key ? 'on' : ''}" data-act="taskFilter" data-f="${key}">${l}</button>`).join('')}</div>` : ''}
       ${shown.length || !f ? groups : f ? `<p class="muted center small">Nenhuma tarefa ${FILTERS[f].toLowerCase()} ${k === today ? 'hoje' : 'neste dia'} 💜</p>`
         : tasks.length ? '<p class="muted center small">Tudo concluído por aqui 💜</p>' : empty('🌤️', 'Nada por aqui', 'Adicione tarefas para este dia.')}

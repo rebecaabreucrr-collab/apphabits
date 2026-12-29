@@ -22,7 +22,7 @@ document.addEventListener('pointermove', (e) => {
 }, true);
 for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { drop(); if (blockClick) setTimeout(() => { blockClick = false; }, 350); });
 document.addEventListener('touchmove', (e) => { if (lifted && e.cancelable) e.preventDefault(); }, { passive: false }); // arrastando, a página não rola
-document.addEventListener('contextmenu', (e) => { if (lifted || hold?.touch) e.preventDefault(); });
+document.addEventListener('contextmenu', (e) => { if (lifted || hold?.touch || e.target.closest?.('.swipe')) e.preventDefault(); });
 document.addEventListener('dragstart', (e) => { if (e.target.closest?.('[data-si], .kb-card')) e.preventDefault(); });
 
 /* ---------- Mudar a ordem ----------
@@ -96,16 +96,19 @@ document.addEventListener('keydown', (e) => {
   if (move(list, from, from + n)) itemsOf(document.querySelectorAll(`[data-sort="${key}"]`)[same])[from + n]?.querySelector('.drag-h')?.focus();
 });
 
-/* ---------- Deslizar para o lado ----------
+/* ---------- Arrastar a linha mostra Editar / Excluir ----------
+   Vale para os dois lados, segurando o dedo na linha, ou arrastando com o mouse para qualquer direção.
    <li class="swipe"><div class="sw-body">…</div><div class="sw-acts">botões</div></li> */
 export const swipeActs = (list) => `<div class="sw-acts" inert>${list.map((x) => `<button type="button" class="sw-btn ${x.cls}" data-act="${x.act}" ${x.data}><span>${svg(x.icon)}</span><small>${x.label}</small></button>`).join('')}</div>`;
 
 let s = null, openRow = null;
+const stopSwipe = () => { if (s) clearTimeout(s.timer); s = null; };
+const showActs = (row) => { stopSwipe(); blockClick = true; openSwipe(row); };
 const setX = (row, x) => row.style.setProperty('--dx', `${x}px`);
-function openSwipe(row) {
+function openSwipe(row, right = false) {
   if (openRow && openRow !== row) closeSwipe();
   const acts = row.querySelector('.sw-acts');
-  acts.inert = false; row.classList.add('sw-open'); setX(row, -acts.offsetWidth); openRow = row;
+  acts.inert = false; row.classList.add('sw-open'); row.classList.toggle('sw-r', right); setX(row, (right ? 1 : -1) * acts.offsetWidth); openRow = row;
 }
 export function closeSwipe() {
   if (!openRow) return;
@@ -116,28 +119,33 @@ document.addEventListener('pointerdown', (e) => {
   const row = e.target.closest?.('.swipe');
   if (openRow && row !== openRow) { closeSwipe(); }
   if (!row || e.button > 0 || e.target.closest('.sw-acts')) return;
-  s = { id: e.pointerId, row, x: e.clientX, y: e.clientY, base: row === openRow ? -row.querySelector('.sw-acts').offsetWidth : 0, on: false, dx: 0, t: Date.now() };
+  stopSwipe();
+  const base = row === openRow ? (row.classList.contains('sw-r') ? 1 : -1) * row.querySelector('.sw-acts').offsetWidth : 0;
+  s = { id: e.pointerId, row, x: e.clientX, y: e.clientY, base, on: false, dx: 0, t: Date.now(), mouse: e.pointerType === 'mouse' };
+  if (!s.mouse && !base) s.timer = setTimeout(() => { if (row.isConnected) { navigator.vibrate?.(10); showActs(row); } }, 350);
 });
 document.addEventListener('pointermove', (e) => {
   if (!s || e.pointerId !== s.id) return;
   const mx = e.clientX - s.x, my = e.clientY - s.y;
   if (!s.on) {
-    if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { s = null; return; }
+    if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { if (s.mouse && !s.base) showActs(s.row); else stopSwipe(); return; }
     if (Math.abs(mx) < 8) return;
-    s.on = true; s.row.classList.add('sw-drag'); try { s.row.setPointerCapture(s.id); } catch { /* segue */ }
+    clearTimeout(s.timer); s.on = true; s.row.classList.add('sw-drag'); try { s.row.setPointerCapture(s.id); } catch { /* segue */ }
   }
   const w = s.row.querySelector('.sw-acts').offsetWidth;
-  let x = Math.min(0, s.base + mx); if (x < -w) x = -w + (x + w) / 4; // resistência no fim
+  let x = s.base + mx; if (s.base && x * s.base < 0) x = 0; // com a linha aberta, o arraste só fecha
+  if (Math.abs(x) > w) x = Math.sign(x) * (w + (Math.abs(x) - w) / 4); // resistência no fim
+  if (x) s.row.classList.toggle('sw-r', x > 0);
   s.dx = x; setX(s.row, x);
 });
 function endSwipe(e) {
   if (!s || e.pointerId !== s.id) return;
-  const { row, on, dx, base, t } = s; s = null;
+  const { row, on, dx, base, t } = s; stopSwipe();
   if (!on) return;
   row.classList.remove('sw-drag'); blockClick = true;
   const w = row.querySelector('.sw-acts').offsetWidth, quick = Date.now() - t < 250;
-  const open = base ? dx < -w * 0.75 : dx < -(quick ? 24 : w * 0.4);
-  if (open) openSwipe(row); else { openRow = row; closeSwipe(); }
+  const open = Math.abs(dx) > (base ? w * 0.75 : quick ? 24 : w * 0.4);
+  if (open) openSwipe(row, dx > 0); else { openRow = row; closeSwipe(); }
 }
 document.addEventListener('pointerup', endSwipe);
 document.addEventListener('pointercancel', endSwipe);
