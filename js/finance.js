@@ -1,6 +1,6 @@
 // Finanças: categorias, lançamentos (receitas e despesas), contas a pagar, contas fixas e limites.
 import { state, save } from './store.js';
-import { dateKey, uid, parseKey, pad } from './utils.js';
+import { dateKey, uid, parseKey, pad, MONTHS } from './utils.js';
 
 import { defaultFinance } from './defaults.js';
 export { defaultFinance };
@@ -112,6 +112,7 @@ export function ensureBills(month) {
 }
 
 /* ---------- período: um mês, trimestre, semestre ou o ano todo ---------- */
+export const MONTH_OPTS = MONTHS.map((n, i) => [pad(i + 1), n[0].toUpperCase() + n.slice(1)]);
 export const PERIODS = [['ano', 'Ano todo'], ['s1', '1º semestre'], ['s2', '2º semestre'], ['t1', '1º trimestre'], ['t2', '2º trimestre'], ['t3', '3º trimestre'], ['t4', '4º trimestre']];
 const SPAN = { ano: [1, 12], s1: [1, 6], s2: [7, 12], t1: [1, 3], t2: [4, 6], t3: [7, 9], t4: [10, 12] };
 /** meses ("2026-01"…) de um período; per = chave de PERIODS ou "01" a "12" */

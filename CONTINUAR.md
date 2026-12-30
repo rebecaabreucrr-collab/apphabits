@@ -8,7 +8,8 @@ Roda como **plugin do WordPress** (endereço `seusite/minha-rotina/`), que tamb�
 Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 
 - Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/serene-bardeen-0zh7iw`**.
-- Versão atual: app `APP_VERSION = 75` (`js/config.js`), cache do service worker `minharotina-v75` (`sw.js`), plugin **1.24.1** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- Versão atual: app `APP_VERSION = 76` (`js/config.js`), cache do service worker `minharotina-v76` (`sw.js`), plugin **1.25.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- v76 (toque no item, menos botões): Exportar direto (`A.finExport`: Visão geral = PDF com lançamentos, Movimentações = planilha); "Importar extrato" também aceita a planilha do próprio app (`sheetImport`); regra de nomes do extrato foi para Orçamento; Relatório com Ano e Período (`repYear`/`repPer`, inclui Esta semana e Semana passada); Estudo/Inglês: tocar retoma, arrastar edita/exclui; `tapHead` (ui.js) = cabeçalho de cartão clicável; `swipeHint` (drag.js) = dica que some depois do primeiro arrasto. Ela não quer botão que repita o toque no próprio item.
 
 ## Como entregar uma mudança (sempre igual)
 1. Fazer a mudança e testar (veja "Testes").

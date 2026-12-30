@@ -2,7 +2,7 @@
 // busca de alimentos com várias medidas e cadastro de alimentos próprios.
 import { state, save } from './store.js';
 import { esc, dateKey, addDays, fmtLong, uid } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, opt, confirmSheet, closeSheet, bar } from './ui.js';
+import { A, C, ui, tapHead, sheet, rerender, toast, opt, confirmSheet, closeSheet, bar } from './ui.js';
 import { FOODS } from './foods.js';
 
 const D = () => (state.diet ||= { profile: null, log: {}, custom: [], weights: {} });
@@ -77,12 +77,10 @@ function renderDiet() {
     <div class="dt-side"><div><small>Meta</small><b>${t.kcal}</b></div><div><small>Comido</small><b>${r0(tot.kcal)}</b></div></div>
     <div class="dt-macs">${macro('Carboidratos', tot.c, t.carb, '')}${macro('Proteínas', tot.p, t.prot, '')}${macro('Gorduras', tot.f, t.fat, '')}</div>
   </section>
-  <button class="btn primary block" data-act="dtAdd" data-m="${k === dateKey() ? mealNow() : 'almoco'}">🔍 Buscar alimento</button>
   ${Object.entries(MEAL_NAMES).map(([m, name]) => { const xs = log.filter((x) => x.meal === m); const s = sum(xs);
-    return `<section class="card dt-meal"><div class="card-head"><h2>${name}</h2><small>${r0(s.kcal)} kcal</small></div>
+    return `<section class="card dt-meal">${tapHead(name, `data-act="dtAdd" data-m="${m}" aria-label="Adicionar ao ${name.toLowerCase()}"`, `<small>${r0(s.kcal)} kcal</small><span class="tap-plus">+</span>`)}
       ${xs.length ? `<ul class="dt-list">${xs.map((x) => `<li><div class="grow" data-act="dtRename" data-id="${x.id}" role="button" tabindex="0"><b>${esc(x.name)}</b><small>${x.g} g · C ${r0(x.c)} · P ${r0(x.p)} · G ${r0(x.f)}</small></div><b class="dt-k">${x.kcal}</b>
-        <button class="icon-btn sm" data-act="dtDel" data-id="${x.id}" aria-label="Tirar">✕</button></li>`).join('')}</ul>` : ''}
-      <button class="link" data-act="dtAdd" data-m="${m}">+ Adicionar alimento</button></section>`; }).join('')}
+        <button class="icon-btn sm" data-act="dtDel" data-id="${x.id}" aria-label="Tirar">✕</button></li>`).join('')}</ul>` : ''}</section>`; }).join('')}
   <section class="card small muted dt-info">Seu gasto diário estimado: <b>${t.tdee} kcal</b> (metabolismo basal ${t.bmr} kcal).
     ${p.goal === 'perder' ? `Comendo ${t.kcal} kcal por dia você perde cerca de ${String(p.pace).replace('.', ',')} kg por semana${weeks ? ` — dá para chegar em ${String(p.goalWeight).replace('.', ',')} kg em umas ${weeks} semanas` : ''}.` : p.goal === 'ganhar' ? 'A meta tem um pouco a mais para ganhar massa com treino.' : 'A meta mantém o seu peso.'}
     Valores dos alimentos são aproximados. Em caso de dieta especial, gestação ou doença, siga a orientação de nutricionista.</section>`;

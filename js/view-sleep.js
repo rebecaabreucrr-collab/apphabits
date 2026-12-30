@@ -50,7 +50,7 @@ function renderSleep() {
   const wk = sleepRange(addDays(t, -6), t);
   const hist = Object.keys(s.log).sort().reverse();
   return `<header class="page-head top"><h1>Sono</h1></header>
-  ${today && !ui.sleepOpen ? `<section class="card sl-today"><div class="grow"><small>Noite registrada ✓</small><b>${hm(sleepHours(today))}</b><small>${today.bed} → ${today.wake}${today.note ? ` · ${esc(today.note)}` : ''}</small></div>${tag(sleepClass(sleepHours(today)))}<button class="link" data-act="sleepEdit">Editar</button></section>`
+  ${today && !ui.sleepOpen ? `<button class="card sl-today" data-act="sleepEdit" aria-label="Editar a noite registrada"><span class="grow"><small>Noite registrada ✓</small><b>${hm(sleepHours(today))}</b><small>${today.bed} → ${today.wake}${today.note ? ` · ${esc(today.note)}` : ''}</small></span>${tag(sleepClass(sleepHours(today)))}<span class="t-go">›</span></button>`
     : `  <form class="card form sleep-form" id="sleep-form">
     <h2>Como você dormiu esta noite?</h2>
     <div class="row gap"><label class="field grow"><span>Dormi às</span><input type="time" name="bed" value="${today?.bed || s.bedtime}"></label>

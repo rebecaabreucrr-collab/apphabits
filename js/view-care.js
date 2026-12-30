@@ -317,10 +317,7 @@ function prodGroup(title, list, kind, key) {
     .sort((a, b) => (a.category === 'cabelo' ? -1 : 1) - (b.category === 'cabelo' ? -1 : 1) || a.name.localeCompare(b.name));
   return `<div class="mask-group"><b>${title}</b>
     <div class="prod-chips">${list.map((pid, i) => `<span class="pchip">${list.length > 1 ? `${i + 1}. ` : ''}${esc(productName(pid))}<button data-act="prodRemove" data-kind="${kind}" data-key="${key}" data-p="${pid}" aria-label="Remover">✕</button></span>`).join('') || '<small class="warn-txt">nenhum escolhido</small>'}</div>
-    <div class="row gap wrap">
-      <button class="btn small primary" data-act="prodNew" data-kind="${kind}" data-key="${key}">+ Novo produto</button>
-      ${others.length ? `<select class="mini-select add-sel" data-change="prodAdd" data-kind="${kind}" data-key="${key}">${opt('', '+ Escolher da lista', '')}${others.map((p) => opt(p.id, p.name + (p.brand ? ' · ' + p.brand : ''), '')).join('')}</select>` : ''}
-    </div></div>`;
+    <select class="mini-select add-sel" data-change="prodAdd" data-kind="${kind}" data-key="${key}" aria-label="Adicionar produto">${opt('', '+ Produto', '')}${opt('+', 'Cadastrar novo produto', '')}${others.map((p) => opt(p.id, p.name + (p.brand ? ' · ' + p.brand : ''), '')).join('')}</select></div>`;
 }
 const listOf = (kind, key) => {
   const h = state.hair;
@@ -333,6 +330,7 @@ const setList = (kind, key, l) => {
 };
 C.prodAdd = (el) => {
   if (!el.value) return;
+  if (el.value === '+') { el.value = ''; return A.prodNew(el); }
   const l = listOf(el.dataset.kind, el.dataset.key);
   if (!l.includes(el.value)) l.push(el.value);
   save(); toast('Adicionado 💜 — o app vai alternando'); rerender();

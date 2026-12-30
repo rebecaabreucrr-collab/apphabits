@@ -11,7 +11,7 @@ import { syncInfo, syncNow } from './sync.js';
 import { toMin } from './utils.js';
 import { trainDays, workoutFor } from './logic.js';
 import { applyLook, colorsNow, FONTS, SIZES, isHex, lightBg } from './look.js';
-import { S, dragHandle, trashBtn, swipeActs, closeSwipe } from './drag.js';
+import { S, dragHandle, trashBtn, swipeActs, swipeHint, closeSwipe } from './drag.js';
 
 const item = (href, icon, title, sub, color = 'rose') => `<a class="menu-item" href="${href}"><span class="t-icon bg-soft-${color}">${icon}</span>
   <div class="grow"><b>${title}</b><small>${sub}</small></div><span class="t-go">›</span></a>`;
@@ -124,8 +124,8 @@ function renderTabs() {
       ${trashBtn('tabOff', `data-i="${i}"`, `Tirar ${t.label} da barra`)}</li>`).join('')}
     <li class="fixed"><span class="t-icon bg-soft-rose">${svg(TAB_DEFS.mais.icon)}</span><div class="grow"><b>Mais</b><small>fixa</small></div></li>
   </ul></section>
-  ${off.length ? `<section class="card"><h2>Disponíveis</h2><ul class="mini-list">${off.map((id) => `<li><span class="t-icon bg-soft-sky">${svg(TAB_DEFS[id].icon)}</span>
-    <div class="grow"><b>${TAB_DEFS[id].label}</b></div><button class="btn small ghost" data-act="tabOn" data-id="${id}">+ Adicionar</button></li>`).join('')}</ul></section>` : ''}
+  ${off.length ? `<section class="card"><h2>Disponíveis</h2><ul class="mini-list">${off.map((id) => `<li data-act="tabOn" data-id="${id}" role="button" tabindex="0" aria-label="Adicionar ${TAB_DEFS[id].label}"><span class="t-icon bg-soft-sky">${svg(TAB_DEFS[id].icon)}</span>
+    <div class="grow"><b>${TAB_DEFS[id].label}</b></div><span class="tap-plus">+</span></li>`).join('')}</ul></section>` : ''}
   <button class="btn ghost block" data-act="tabsReset">Voltar ao padrão</button>`;
 }
 A.tabOn = (el) => {
@@ -166,15 +166,14 @@ function renderHomeCfg() {
   const H = state.settings.home, D = state.settings.dash;
   D.sort((a, b) => b.on - a.on); // os que aparecem vêm primeiro, na ordem da tela
   const on = D.filter((x) => x.on), off = D.filter((x) => !x.on);
-  return `${pageHead('Tela Hoje', '#/mais', '<a class="link" href="#/hoje">Ver a tela</a>')}
+  return `${pageHead('Tela Hoje', '#/mais')}
   <h3 class="sec-title">Aparece agora</h3>
   <p class="small muted home-tip">Segure e arraste para mudar a ordem. Toque no nome para ajustar.</p>
   <ul class="list home-cfg" data-sort="dash">${on.map((x, i) => { const open = ui.homeOpen === x.id, has = !!BLOCK_OPTS[x.id], [name, icon, desc] = DASH[x.id]; return `<li data-si class="${open ? 'open' : ''}"><div class="hc-row">${dragHandle(name)}
     <span class="t-icon bg-soft-violet">${icon}</span><div class="grow" ${has ? `data-act="homeOpts" data-k="${x.id}" role="button" tabindex="0" aria-expanded="${open}"` : ''}><b>${name}</b><small>${has ? (open ? 'Fechar ajustes' : 'Ajustar') : desc}</small></div>
     ${trashBtn('homeOff', `data-i="${i}"`, `Tirar ${name} da tela`)}</div>
     ${open && has ? `<div class="hc-opts">${BLOCK_OPTS[x.id](H)}</div>` : ''}</li>`; }).join('')}</ul>
-  ${off.length ? `<h3 class="sec-title">Dá para adicionar</h3><section class="card"><ul class="mini-list home-off">${off.map((x) => { const [name, icon, desc] = DASH[x.id]; return `<li><span class="t-icon bg-soft-sky">${icon}</span><div class="grow"><b>${name}</b><small>${desc}</small></div>
-    <button class="btn small ghost" data-act="homeOn" data-k="${x.id}" aria-label="Adicionar ${name}">+ Adicionar</button></li>`; }).join('')}</ul></section>` : ''}
+  ${off.length ? `<h3 class="sec-title">Dá para adicionar</h3><section class="card"><ul class="mini-list home-off">${off.map((x) => { const [name, icon, desc] = DASH[x.id]; return `<li data-act="homeOn" data-k="${x.id}" role="button" tabindex="0" aria-label="Adicionar ${name}"><span class="t-icon bg-soft-sky">${icon}</span><div class="grow"><b>${name}</b><small>${desc}</small></div><span class="tap-plus">+</span></li>`; }).join('')}</ul></section>` : ''}
   ${fold('home-top', 'Topo e botão +', 'Saudação, foto e botão de nova tarefa', `${sw('showHello', 'Mostrar a saudação', 'Bom dia, boa tarde e boa noite')}${sw('showPhoto', 'Mostrar a minha foto')}${sw('showFab', 'Mostrar o botão +', 'atalho para nova tarefa')}`)}
   <button class="btn ghost block" data-act="homeReset">Voltar ao padrão</button>`;
 }
@@ -209,7 +208,7 @@ function renderRoutine(p) {
   const dayFilter = ui.routineFilter ?? -1;
   const list = dayFilter < 0 ? sorted : sorted.filter((r) => r.days.includes(dayFilter));
   return `${pageHead('Rotina fixa', p?.get?.('de') === 'hoje' ? '#/hoje' : '#/mais', '<button class="link" data-act="routineNew">+ Tarefa</button>')}
-  <p class="sub">Arraste para o lado para editar ou excluir.</p>
+  ${swipeHint('Arraste para o lado para editar ou excluir.')}
   <div class="pick-row">${pick('Mostrar', 'routineFilter', [[-1, 'Todos os dias'], ...[1, 2, 3, 4, 5, 6, 0].map((d) => [d, WD_FULL[d][0].toUpperCase() + WD_FULL[d].slice(1)])], dayFilter)}</div>
   <ul class="list routine">${list.map((r) => `<li class="swipe"><div class="sw-body" data-act="routineEdit" data-id="${r.id}">
     <span class="t-time">${esc(r.time || '—')}</span><span class="t-icon bg-soft-${r.color || 'rose'}">${r.icon}</span>

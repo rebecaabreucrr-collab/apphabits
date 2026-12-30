@@ -1,4 +1,4 @@
-// Finanças → Importar e exportar: análise em PDF, planilha (CSV, abre no Excel) e a volta da planilha para o app.
+// Finanças → Exportar: análise em PDF, planilha (CSV, abre no Excel) e a volta da planilha para o app.
 import { state, save } from './store.js';
 import { uid, dateKey } from './utils.js';
 import { F, money, parseMoney, cat, cats, entryMonth, monthSummary, monthLabel, periodMonths, periodLabel, isFixed, billOf, ruleKey, thisMonth } from './finance.js';
@@ -57,6 +57,8 @@ export function readSheet(text) {
   const rows = parseRows(String(text).replace(/^\ufeff/, '')); if (rows.length < 2) return null;
   const at = Object.fromEntries(rows[0].map((h, i) => [norm(h), i]));
   if (['data', 'descricao', 'categoria', 'tipo', 'valor'].some((k) => at[k] === undefined)) return null;
+  // extrato de banco também pode ter essas colunas, mas o Tipo dele não é Receita/Despesa
+  if (rows.slice(1).some((r) => norm(r[at.tipo]) && !/^(receita|despesa)/.test(norm(r[at.tipo])))) return null;
   const has = new Set(F().entries.map((e) => e.id)); const left = new Map();
   const sig = (e) => `${e.kind}|${e.date}|${Math.round(e.amount * 100)}|${norm(e.desc)}`;
   for (const e of F().entries) left.set(sig(e), (left.get(sig(e)) || 0) + 1);

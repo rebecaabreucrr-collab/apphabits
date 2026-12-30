@@ -181,7 +181,6 @@ function renderBook(p) {
       <div><small>Para terminar</small><b>${s.remaining} pág.${s.etaMin ? ` · ~${fmtMinutes(s.etaMin)}` : ''}</b></div>
     </div>
   </section>
-  ${b.id !== state.reading.activeBookId ? `<button class="btn ghost block" data-act="bookActive" data-id="${b.id}">📌 Definir como leitura atual</button>` : ''}
   ${notebook(b)}
   <details class="card"><summary><b>⏱️ Sessões de leitura (${s.sessions.length})</b></summary>
     ${s.sessions.length ? [...s.sessions].reverse().map(sessionItem).join('') : '<p class="muted">Nenhuma leitura registrada ainda. Use o cronômetro na aba Leitura.</p>'}</details>
@@ -273,7 +272,6 @@ A.sessionNoteEdit = (el) => {
 C.libFilter = (el) => { ui.libFilter = el.value; rerender(); };
 
 A.bookEdit = (el) => bookSheet(state.books.find((x) => x.id === el.dataset.id));
-A.bookActive = (el) => { state.reading.activeBookId = el.dataset.id; save(); toast('Livro definido como atual'); rerender(); };
 A.bookDel = (el) => confirmSheet('Excluir livro?', 'O livro e todo o diário de leitura dele serão apagados.', 'Excluir', () => {
   state.books = state.books.filter((x) => x.id !== el.dataset.id);
   state.reading.sessions = state.reading.sessions.filter((s) => s.bookId !== el.dataset.id);

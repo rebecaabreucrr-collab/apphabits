@@ -4,6 +4,7 @@ import { state, save } from './store.js';
 import { esc, dateKey, fmtTimer, fmtMinutes, fmtShort, fmtLong, uid, pad, toMin, WD } from './utils.js';
 import { durationField, readDuration, timeRangeFields, rangeFromNow, bindTimeRange, fmtRange } from './forms.js';
 import { A, C, ui, sheet, rerender, toast, empty, confirmSheet, fold, closeSheet } from './ui.js';
+import { swipeActs, swipeHint, closeSwipe } from './drag.js';
 import { setDone, isDone, tasksFor } from './logic.js';
 
 const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -137,9 +138,9 @@ function makeTrack(cfg) {
   }
 
   const info = (x) => `${fmtRange(x) ? fmtRange(x) + ' · ' : ''}${fmtMinutes((x.seconds || 0) / 60)}${srcLabel(x) ? ' · ' + esc(srcLabel(x)) : ''}`;
-  /** linha do histórico: tocar abre para ver tudo, editar ou retomar */
-  const sessionRow = (x) => `<li data-act="${P}Edit" data-id="${x.id}"><div class="grow"><b>${esc(x.materia || `Sem ${cfg.field.toLowerCase()}`)}${x.assunto ? ` <span class="muted">· ${esc(x.assunto)}</span>` : ''}</b><small>${info(x)}</small>
-      ${x.obs ? `<small>Parei em: ${esc(x.obs)}</small>` : ''}</div><span class="t-go">›</span></li>`;
+  /** linha do histórico: tocar retoma, arrastar para o lado mostra Editar e Excluir */
+  const sessionRow = (x) => `<li class="swipe"><div class="sw-body"><button class="t-main grow st-go" data-act="${P}Resume" data-id="${x.id}"><span class="grow" class="grow"><b>${esc(x.materia || `Sem ${cfg.field.toLowerCase()}`)}${x.assunto ? ` <span class="muted">· ${esc(x.assunto)}</span>` : ''}</b><small>${info(x)}</small>
+      ${x.obs ? `<small>Parei em: ${esc(x.obs)}</small>` : ''}</span><span class="t-go">›</span></button></div>${swipeActs([{ act: `${P}Edit`, data: `data-id="${x.id}"`, icon: 'pencil', label: 'Editar', cls: 'sw-edit' }, { act: `${P}Del`, data: `data-id="${x.id}"`, icon: 'trash', label: 'Excluir', cls: 'sw-del' }])}</li>`;
 
   function render() {
     const k = dateKey();
@@ -169,11 +170,12 @@ function makeTrack(cfg) {
       <div class="stat"><span>⏱️</span><b>${fmtMinutes(dayOf(cfg, k) / 60)}</b><small>hoje</small></div>
       <div class="stat"><span>${cfg.icon}</span><b>${new Set(S().sessions.map((x) => x.date)).size}</b><small>dias praticados</small></div>
     </div>
-    ${last ? `<section class="card resume-card"><div class="grow"><small>📌 Continuar de onde parei · ${fmtShort(last.date)}</small><b>${esc(last.materia || '')}${last.assunto ? ` · ${esc(last.assunto)}` : ''}</b>
-      ${last.obs ? `<p>${esc(last.obs).replace(/\n/g, '<br>')}</p>` : ''}</div><button class="btn small primary" data-act="${P}Resume" data-id="${last.id}">Retomar</button></section>` : ''}
+    ${last ? `<button class="card resume-card" data-act="${P}Resume" data-id="${last.id}"><span class="grow"><small>📌 Continuar de onde parei · ${fmtShort(last.date)}</small><b>${esc(last.materia || '')}${last.assunto ? ` · ${esc(last.assunto)}` : ''}</b>
+      ${last.obs ? `<em>${esc(last.obs).replace(/\n/g, '<br>')}</em>` : ''}</span><span class="t-go">›</span></button>` : ''}
     ${fold(P + 'hor', 'Horários', slotsText(), `<p class="small muted">Aparecem na rotina do dia.</p>${Object.keys(SLOTS).map(slotBlock).join('')}${weekOverview()}`)}
     ${all.length ? fold(P + 'hist', 'Histórico', `${all.length} registro${all.length > 1 ? 's' : ''} · ${fmtMinutes(all.reduce((a, x) => a + (x.seconds || 0), 0) / 60)}`, `
       ${groups.length > 1 ? `<select class="mini-select" data-change="${P}Filter" aria-label="${cfg.field}">${['', ...groups].map((m) => `<option value="${esc(m)}" ${f === m ? 'selected' : ''}>${m ? esc(m) : 'Tudo'}</option>`).join('')}</select>` : ''}
+      ${swipeHint('Toque para retomar. Arraste para o lado para editar ou excluir.')}
       ${Object.entries(byDay).map(([d, xs]) => `<div class="st-hday"><div class="card-head"><h3>${fmtLong(d)}</h3><small>${fmtMinutes(xs.reduce((a, x) => a + (x.seconds || 0), 0) / 60)}</small></div>
         <ul class="mini-list st-list">${xs.map(sessionRow).join('')}</ul></div>`).join('')}`)
       : empty(cfg.icon, cfg.empty, 'Use o cronômetro ou toque em "+ Registrar" para guardar o que fez e onde parou.')}`;
@@ -199,15 +201,13 @@ function makeTrack(cfg) {
       ${durationField(mins, `Tempo ${cfg.unit}`)}
       <label class="field"><span>Observação / onde parei</span><textarea name="obs" rows="4" placeholder="Ex.: parei na aula 5, página 120, revisar...">${esc(base.obs || '')}</textarea></label>
       <button class="btn primary block">Salvar</button>
-      ${isNew ? '' : `<button type="button" class="btn ghost block" data-act="${P}Resume" data-id="${x.id}">▶︎ Retomar daqui</button><button type="button" class="btn danger-ghost block" id="del-st">Excluir registro</button>`}</form>`, {
+      ${isNew ? '' : `<button type="button" class="btn danger-ghost block" id="del-st">Excluir registro</button>`}</form>`, {
       onMount: (root) => {
         bindTimeRange(root);
         const sync = () => { root.querySelector('#src-other').hidden = root.querySelector('[name=fonte]:checked')?.value !== 'Outras fontes'; };
         root.addEventListener('change', sync); sync();
         root.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => { root.querySelector('[name=materia]').value = b.dataset.fill; }));
-        root.querySelector('#del-st')?.addEventListener('click', () => confirmSheet('Excluir registro?', 'Este registro sai do histórico.', 'Excluir', () => {
-          S().sessions = S().sessions.filter((q) => q !== x); save();
-        }));
+        root.querySelector('#del-st')?.addEventListener('click', () => A[P + 'Del']({ dataset: { id: x.id } }));
       },
       onSubmit: (fd) => {
         const m = readDuration(fd);
@@ -239,7 +239,8 @@ function makeTrack(cfg) {
   // pomodoro
   pomoActions(cfg, P, { start: () => A[P + 'Start'](), pause: () => A[P + 'Pause'](), finish: () => A[P + 'Finish']() });
   A[P + 'New'] = () => entrySheet(undefined, { prefill: ui[P + 'Prefill'] });
-  A[P + 'Edit'] = (el) => entrySheet(S().sessions.find((x) => x.id === el.dataset.id));
+  A[P + 'Del'] = (el) => { closeSwipe(); confirmSheet('Excluir registro?', 'Este registro sai do histórico.', 'Excluir', () => { S().sessions = S().sessions.filter((q) => q.id !== el.dataset.id); save(); }); };
+  A[P + 'Edit'] = (el) => (closeSwipe(), entrySheet(S().sessions.find((x) => x.id === el.dataset.id)));
   A[P + 'Resume'] = (el) => {
     closeSheet();
     const x = S().sessions.find((q) => q.id === el.dataset.id);

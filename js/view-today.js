@@ -1,8 +1,8 @@
 // Tela "Hoje": dashboard do dia, linha do tempo e desafio.
 import { state, save } from './store.js';
 import { uid, esc, dateKey, addDays, weekStart, parseKey, WD, fmtLong, greeting, greetingIcon, toMin, nowMin, fmtMinutes, fmtRel, WD_FULL, weekday, fmtShort } from './utils.js';
-import { A, C, ui, ring, check, sheet, go, rerender, toast, empty, opt, choiceSheet, confirmSheet } from './ui.js';
-import { swipeActs, closeSwipe } from './drag.js';
+import { A, C, ui, tapHead, ring, check, sheet, go, rerender, toast, empty, opt, choiceSheet, confirmSheet } from './ui.js';
+import { swipeActs, swipeHint, closeSwipe } from './drag.js';
 import { tasksFor, isDone, toggleDone, dayProgress, findTask, hairDay, workoutFor, workoutLog, readingDay,
   activeChallenge, challengeDay, goalDone, nextWashes, peekSkin, setDone, dayScore, hairStepsFor, taskStatus, waterTotal, addWater, undoWater,
   medPerDay, medTaken, skinActive, removeMed } from './logic.js';
@@ -185,7 +185,7 @@ function waterCard(k) {
   const log = state.water.log[k] || [];
   return `<section class="card water">
     <div class="water-top"><span class="t-icon bg-soft-sky">💧</span>
-      <div class="grow"><b>Água · ${tot} ml de ${goal} ml</b><small>${tot >= goal ? 'Meta batida! 💜' : `faltam ${goal - tot} ml`} · <button class="link water-goal" data-act="waterGoalEdit">mudar meta</button></small></div>
+      <button class="grow water-goal" data-act="waterGoalEdit" aria-label="Água: ${tot} de ${goal} ml. Mudar a meta"><b>Água · ${tot} ml de ${goal} ml</b><small>${tot >= goal ? 'Meta batida! 💜' : `faltam ${goal - tot} ml`}</small></button>
       ${log.length ? `<button class="icon-btn sm" data-act="waterUndo" data-d="${k}" aria-label="Desfazer o último">↺</button>` : ''}</div>
     <div class="water-bar"><span style="width:${pct * 100}%"></span>${[0.25, 0.5, 0.75].map((x) => `<i style="left:${x * 100}%"></i>`).join('')}</div>
     <small class="water-q">Quanto você tomou?</small>
@@ -340,7 +340,7 @@ function challengeCard(k) {
   const d = challengeDay(c, k);
   if (d < 1 || d > c.days) return '';
   return `<section class="card">
-    <div class="card-head"><h2>🎯 ${esc(c.name)}</h2><a class="link" href="#/desafio">Dia ${d}/${c.days} ›</a></div>
+    ${tapHead(`🎯 ${esc(c.name)}`, 'href="#/desafio"', `<small>Dia ${d}/${c.days}</small><span class="t-go">›</span>`, 'a')}
     <ul class="goals">${c.goals.map((g) => {
       const on = goalDone(c, g, k);
       const auto = g.link && !c.checks[k]?.[g.id] && on;
@@ -351,15 +351,14 @@ function challengeCard(k) {
 }
 
 /* ---------- blocos que ela pode ligar em Tela Hoje ---------- */
-const blockCard = (title, href, body) => `<section class="card"><div class="card-head"><h2>${title}</h2><a class="link" href="${href}">Abrir</a></div>${body}</section>`;
+const blockCard = (title, href, body) => `<section class="card">${tapHead(title, `href="${href}"`, undefined, 'a')}${body}</section>`;
 function agendaBlock(k) {
   const l = eventsBetween(k, k).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   return blockCard('Compromissos', '#/agenda', l.length ? `<ul class="hb-list">${l.map((x) => `<li><span class="t-icon bg-soft-sky">${x.cal === '__aniversarios' ? '🎂' : '📅'}</span><div class="grow"><b>${esc(x.title)}</b><small>${esc(when(x))}</small></div></li>`).join('')}</ul>` : '<p class="muted small">Nada marcado para este dia.</p>');
 }
 function medsBlock(k) {
   const l = state.meds.filter((m) => m.active);
-  return blockCard('Remédios do dia', '#/remedios', l.length ? `<ul class="hb-list">${l.map((m) => { const t = medTaken(k, m.id), tot = medPerDay(m); return `<li><span class="t-icon bg-soft-${m.color || 'violet'}">💊</span><div class="grow"><b>${esc(m.name)}</b><small>${t}/${tot} ${unitPl(tot, m.unit)}</small></div>
-    <button class="btn small ${t >= tot ? 'ghost' : 'primary'}" data-act="medTake" data-id="${m.id}" data-d="${k}">Registrar</button></li>`; }).join('')}</ul>` : '<p class="muted small">Nenhum remédio cadastrado.</p>');
+  return blockCard('Remédios do dia', '#/remedios', l.length ? `<ul class="hb-list">${l.map((m) => { const t = medTaken(k, m.id), tot = medPerDay(m); return `<li><button class="hb-tap" data-act="medTake" data-id="${m.id}" data-d="${k}" aria-label="Registrar ${esc(m.name)}"><span class="t-icon bg-soft-${m.color || 'violet'}">💊</span><div class="grow"><b>${esc(m.name)}</b><small>${t}/${tot} ${unitPl(tot, m.unit)}</small></div><span class="t-go">›</span></button></li>`; }).join('')}</ul>` : '<p class="muted small">Nenhum remédio cadastrado.</p>');
 }
 function goalsBlock() {
   const l = state.goals.filter((g) => !g.done).map((g) => ({ g, p: goalProgress(g) })).filter((x) => x.p.pct < 1).sort((a, b) => (a.g.deadline || '9').localeCompare(b.g.deadline || '9')).slice(0, 3);
@@ -402,8 +401,8 @@ export function renderToday() {
     agua: waterCard(k),
     cards: tiles(k),
     rotina: `<section class="card" id="rotina-card">
-      <div class="card-head"><h2>Rotina do dia</h2><button class="link" data-act="addTask">+ Adicionar</button></div>
-      ${tasks.length ? '<p class="sw-hint">Arraste a tarefa para o lado para editar ou excluir.</p>' : ''}
+      <div class="card-head"><h2>Rotina do dia</h2>${H.showFab ? '' : '<button class="link" data-act="addTask">+ Adicionar</button>'}</div>
+      ${tasks.length ? swipeHint('Arraste a tarefa para o lado para editar ou excluir.') : ''}
       ${H.showFilters ? `<div class="seg filter-seg">${[['', 'Todas'], ...Object.entries(FILTERS)].map(([key, l]) => `<button class="${(f || '') === key ? 'on' : ''}" data-act="taskFilter" data-f="${key}">${l}</button>`).join('')}</div>` : ''}
       ${shown.length || !f ? groups : f ? `<p class="muted center small">Nenhuma tarefa ${FILTERS[f].toLowerCase()} ${k === today ? 'hoje' : 'neste dia'} 💜</p>`
         : tasks.length ? '<p class="muted center small">Tudo concluído por aqui 💜</p>' : empty('🌤️', 'Nada por aqui', 'Adicione tarefas para este dia.')}

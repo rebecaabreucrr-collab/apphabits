@@ -85,6 +85,9 @@ export function ring(pct, { size = 120, stroke = 12, label = '', sub = '', cls =
 
 export const bar = (pct, color = '') => `<div class="bar ${color}"><span style="width:${Math.round(Math.max(0, Math.min(1, pct)) * 100)}%"></span></div>`;
 
+/** cabeçalho do cartão que se toca inteiro (no lugar de um botão ao lado) */
+export const tapHead = (title, attrs, right = '<span class="t-go">›</span>', tag = 'button') => `<${tag} class="card-head tap-head" ${attrs}><h2>${title}</h2>${right}</${tag}>`;
+
 export const check = (on, act, data = '', label = 'Marcar') =>
   `<button class="check ${on ? 'on' : ''}" data-act="${act}" ${data} aria-pressed="${on}" aria-label="${esc(label)}"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg></button>`;
 
@@ -101,3 +104,5 @@ export const pick = (label, change, options, sel, data = '') => `<label class="p
 /** parte recolhida da tela; continua aberta quando a tela é redesenhada */
 export const fold = (id, title, sub, body, cls = '') => `<details class="card fold ${cls}" data-fold="${id}" ${ui.folds?.[id] ? 'open' : ''}><summary><span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></summary><div class="fold-body">${body}</div></details>`;
 document.addEventListener('toggle', (e) => { const id = e.target.dataset?.fold; if (id && e.target.isConnected) (ui.folds ||= {})[id] = e.target.open; }, true);
+// linhas que são botões: Enter e espaço valem como o toque
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role=button][data-act]')) { e.preventDefault(); e.target.click(); } });

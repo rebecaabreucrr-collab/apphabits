@@ -1,8 +1,8 @@
 // Tela de Finanças: visão geral do mês (cartões e gráficos), movimentações, orçamento (limites) e leitor de fotos.
 import { state, save } from './store.js';
 import { esc, dateKey, uid, fmtShort, MONTHS } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, empty, opt, bar, pick, confirmSheet, choiceSheet } from './ui.js';
-import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed, learn, canLearn, ruleKey, makeInstallments, updateInstallments, dropInstallments, addMonths, PERIODS, periodMonths, periodLabel, years } from './finance.js';
+import { A, C, ui, tapHead, check, sheet, rerender, toast, empty, opt, bar, pick, confirmSheet, choiceSheet } from './ui.js';
+import { F, money, parseMoney, cat, cats, entryMonth, isLate, MONTH_OPTS, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed, learn, canLearn, ruleKey, makeInstallments, updateInstallments, dropInstallments, addMonths, PERIODS, periodMonths, periodLabel, years } from './finance.js';
 import { tabInvest, investCard } from './view-invest.js';
 import { COLORS } from './defaults.js';
 import { emojiGrid } from './forms.js';
@@ -13,10 +13,9 @@ const TABS = { resumo: ['Visão geral', '🏠'], lanc: ['Movimentações', '💵
 /* ---------------- ler foto ou arquivo (grátis, no aparelho) ---------------- */
 const FILE_IN = '<input type="file" accept="application/pdf,.pdf,.csv,.ofx,.txt,text/plain,text/csv,image/*" hidden data-change="readFile">';
 function readerCard() {
-  const busy = ui.readBusy, n = NM();
+  const busy = ui.readBusy;
   return `<section class="card ai-card">${busy ? `<div class="read-prog"><small>${esc(busy.msg)}</small>${bar(busy.v)}</div>`
-    : `<label class="fx-up"><span class="t-icon bg-soft-violet">📄</span><span class="grow"><b>Subir extrato, fatura ou foto</b><small>PDF, OFX, CSV ou imagem. Você confere antes de salvar.</small></span><span class="t-go">›</span>${FILE_IN}</label>`}
-    <button class="names-rule" data-act="namesEdit"><span>${n.on ? `Extrato com nomes: conta só <b>${esc(n.me)}</b> · <b>${esc(n.partner)} e ${esc(n.me)}</b> = metade` : 'Regra de nomes no extrato: desligada'}</span><span class="link">Alterar</span></button></section>`;
+    : `<label class="fx-up"><span class="t-icon bg-soft-violet">📄</span><span class="grow"><b>Importar extrato</b></span><span class="t-go">›</span>${FILE_IN}</label>`}</section>`;
 }
 const NM = () => (F().names ||= { on: true, me: 'Rebeca', partner: 'Edy' });
 A.namesEdit = () => {
@@ -30,7 +29,8 @@ A.namesEdit = () => {
     onSubmit: (fd) => { n.on = !!fd.get('on'); n.me = String(fd.get('me') || '').trim() || n.me; n.partner = String(fd.get('partner') || '').trim(); save(); toast('Regra de nomes salva'); },
   });
 };
-C.readFile = (el) => { const f = el.files?.[0]; el.value = ''; if (f) readFile(f); };
+const exporter = () => import('./finance-export.js');
+C.readFile = async (el) => { const f = el.files?.[0]; el.value = ''; if (f && !(await sheetImport(f).catch(() => false))) readFile(f); };
 async function readFile(f, password = '') {
   if (ui.readBusy) return;
   ui.readBusy = { msg: 'Abrindo…', v: 0.02 }; if (ui.finTab !== 'lanc') { ui.finTab = 'lanc'; ui.finFilter = 'todos'; } rerender();
@@ -286,7 +286,7 @@ function row(e, { pay = false, date = false } = {}) {
   return `<li class="fin-row" data-act="finEdit" data-id="${e.id}"><span class="t-icon bg-soft-${c.color || 'violet'}">${c.icon || '📦'}</span>
     <div class="grow"><b>${esc(e.desc)}</b><small>${esc(c.name)}${isFixed(e) ? ' · <span class="fix-tag">Fixa</span>' : ''}${e.inst ? ` · <span class="fix-tag">Parcela ${e.inst.n}/${e.inst.of}</span>` : ''}${e.status === 'pendente' ? ` · <span class="${late ? 'late-txt' : ''}">${late ? 'venceu' : 'vence'} ${fmtShort(e.due)}</span>` : ''}${date ? ` · ${fmtShort(e.date)}` : ''}${e.src === 'leitura' || e.src === 'ia' ? ' · 📷' : ''}</small></div>
     <div class="fin-amt"><b class="${e.kind === 'receita' ? 'in' : ''}">${e.kind === 'receita' ? '+' : '−'} ${money(e.amount)}</b>
-    ${pay && e.status === 'pendente' ? `<button class="btn small ghost pay-btn" data-act="finPay" data-id="${e.id}">✓ ${e.kind === 'receita' ? 'Recebi' : 'Paguei'}</button>` : ''}</div></li>`;
+    ${pay && e.status === 'pendente' ? check(false, 'finPay', `data-id="${e.id}"`, `${e.kind === 'receita' ? 'Recebi' : 'Paguei'}: ${e.desc}`) : ''}</div></li>`;
 }
 
 /* ---------------- visão geral ---------------- */
@@ -386,7 +386,7 @@ function tabResumo(m) {
     <div class="fx-col">${barsCard()}
     ${tl ? `<section class="card fx-card"><div class="card-head"><h2>Limite do mês</h2><small>${money(s.despesas)} de ${money(tl)}</small></div>
         ${bar(s.despesas / tl, s.despesas > tl ? 'over' : '')}<small class="${s.despesas > tl ? 'late-txt' : 'muted'}">${s.despesas > tl ? `Passou ${money(s.despesas - tl)} do limite` : `Ainda pode gastar ${money(tl - s.despesas)}`}</small></section>` : ''}
-    <section class="card fx-card"><div class="card-head"><h2>Últimas movimentações</h2><button class="link" data-act="finTab" data-t="lanc">Ver todas</button></div>
+    <section class="card fx-card">${tapHead('Últimas movimentações', 'data-act="finTab" data-t="lanc"')}
       ${last.length ? `<ul class="fin-list">${last.map((e) => row(e, { date: true })).join('')}</ul>` : '<p class="muted small">Nada lançado neste período ainda.</p>'}</section></div>
   </div>
   ${yearList.length ? `<details class="card fx-year" data-fold="fx-year" ${ui.folds?.['fx-year'] ? 'open' : ''}><summary>${year} mês a mês</summary><table class="fin-table"><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Sobrou</th></tr></thead>
@@ -416,7 +416,7 @@ function tabLanc(m) {
   ${es.length ? `<p class="small muted fx-sum">${es.length} ${es.length > 1 ? 'movimentações' : 'movimentação'} · <b>${money(total)}</b></p>` : ''}
   ${Object.keys(byDay).length ? Object.entries(byDay).map(([d, list]) => `<section class="card fin-day"><div class="card-head"><h2>${fmtShort(d)}</h2>
     <small>${money(list.reduce((a, e) => a + (e.kind === 'receita' ? 1 : -1) * e.amount, 0))}</small></div><ul class="fin-list">${list.map((e) => row(e, { pay: true })).join('')}</ul></section>`).join('')
-    : empty('👛', f === 'apagar' ? 'Nada a pagar' : 'Nenhuma movimentação', f === 'apagar' ? 'Tudo em dia por aqui.' : 'Toque em "+ Lançar" ou suba um extrato.')}
+    : empty('👛', f === 'apagar' ? 'Nada a pagar' : 'Nenhuma movimentação', f === 'apagar' ? 'Tudo em dia por aqui.' : 'Toque em "+ Lançar" ou importe um extrato.')}
   ${paused.length ? `<section class="card"><div class="card-head"><h2>Fixas pausadas</h2></div><ul class="fin-list">${paused.map((b) => { const c = cat(b.cat); return `<li class="fin-row is-paused" data-act="finBill" data-id="${b.id}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span>
     <div class="grow"><b>${esc(b.desc)}</b><small>todo dia ${b.day} · toque para reativar ou excluir</small></div><div class="fin-amt"><b>${money(b.amount)}</b></div></li>`; }).join('')}</ul></section>` : ''}`;
 }
@@ -433,11 +433,12 @@ function tabOrc(m) {
       <div class="grow"><b data-act="finCat" data-id="${c.id}">${esc(c.name)}</b><small>${money(v)} no mês</small>${c.limit ? bar(v / c.limit, v > c.limit ? 'over' : '') : ''}</div>
       <label class="money-in sm"><span>R$</span><input inputmode="decimal" value="${c.limit ? String(c.limit).replace('.', ',') : ''}" placeholder="—" data-change="finCatLimit" data-id="${c.id}"></label></li>`; }).join('')}</ul></section>
   <section class="card"><div class="card-head"><h2>Categorias de receita</h2><button class="link" data-act="finCat" data-id="" data-k="receita">+ Categoria</button></div>
-    <ul class="mini-list">${cats('receita').map((c) => `<li data-act="finCat" data-id="${c.id}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span><div class="grow"><b>${esc(c.name)}</b></div><span class="t-go">›</span></li>`).join('')}</ul></section>`;
+    <ul class="mini-list">${cats('receita').map((c) => `<li data-act="finCat" data-id="${c.id}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span><div class="grow"><b>${esc(c.name)}</b></div><span class="t-go">›</span></li>`).join('')}</ul></section>
+  <button class="card fx-due" data-act="namesEdit"><span class="t-icon bg-soft-violet">📄</span><span class="grow"><b>Nomes no extrato</b><small>${NM().on ? `conta só ${esc(NM().me)}${NM().partner ? ` · ${esc(NM().partner)} e ${esc(NM().me)} = metade` : ''}` : 'desligado'}</small></span><span class="t-go">›</span></button>`;
 }
 
-const MONTHS_OPT = MONTHS.map((n, i) => [String(i + 1).padStart(2, '0'), n[0].toUpperCase() + n.slice(1)]);
 function renderFinance() {
+  exporter().catch(() => {}); // já deixa pronto: no iPhone o Compartilhar só abre logo depois do toque
   const m = ui.finMonth || thisMonth();
   ensureBills(m); ensureBills(thisMonth()); ensureBills(shiftMonth(thisMonth(), 1));
   const tab = TABS[ui.finTab] ? ui.finTab : 'resumo';
@@ -446,8 +447,8 @@ function renderFinance() {
     <nav class="fx-nav" aria-label="Finanças">${Object.entries(TABS).map(([k, [l, ic]]) => `<button class="${k === tab ? 'on' : ''}" data-act="finTab" data-t="${k}" ${k === tab ? 'aria-current="page"' : ''}><span>${ic}</span> ${l}</button>`).join('')}</nav>
     ${tab === 'poup' ? '' : '<button class="btn small primary fx-new" data-act="finNew" data-k="despesa">+ Lançar</button>'}</aside>
   <div class="fx-main"><header class="fx-head"><h2>${tab === 'poup' ? 'Poupança e investimentos' : TABS[tab][0]}</h2>
-    ${tab === 'poup' ? '' : `<div class="pick-row fx-when">${pick('Ano', 'finYear', years().map((y) => [y, y]), m.slice(0, 4))}${pick('Período', 'finPer', [...(tab === 'orc' ? [] : PERIODS), ...MONTHS_OPT], tab === 'orc' ? m.slice(5) : per())}
-      ${tab === 'resumo' ? '<button class="pick-box" data-act="finFiles"><span>Importar e</span><b>Exportar</b></button>' : ''}</div>`}</header>
+    ${tab === 'poup' ? '' : `<div class="pick-row fx-when">${pick('Ano', 'finYear', years().map((y) => [y, y]), m.slice(0, 4))}${pick('Período', 'finPer', [...(tab === 'orc' ? [] : PERIODS), ...MONTH_OPTS], tab === 'orc' ? m.slice(5) : per())}
+      ${tab === 'orc' ? '' : `<button class="pick-box" data-act="finExport" aria-label="Exportar ${tab === 'lanc' ? 'planilha' : 'PDF'}"><span>${tab === 'lanc' ? 'Planilha' : 'PDF'}</span><b>Exportar</b></button>`}</div>`}</header>
   ${body}</div></div>`;
 }
 
@@ -462,32 +463,23 @@ C.finCat = (el) => { ui.finCat = el.value; rerender(); };
 C.finTotalLimit = (el) => { F().totalLimit = parseMoney(el.value); save(); toast(F().totalLimit ? `Limite do mês: ${money(F().totalLimit)}` : 'Sem limite total'); rerender(); };
 C.finCatLimit = (el) => { const c = cat(el.dataset.id); c.limit = parseMoney(el.value); save(); toast(c.limit ? `Limite de ${c.name}: ${money(c.limit)}` : `${c.name} sem limite`); rerender(); };
 
-/* ---------------- importar e exportar ---------------- */
-A.finFiles = () => {
-  const y = month().slice(0, 4), sel = { y, p: per() };
-  sheet('Importar e exportar', `<div class="fx-files"><h4>Exportar</h4>
-    <div class="pick-row">${pick('Ano', '_', years().map((v) => [v, v]), y, 'id="ex-y"')}${pick('Período', '_', [...PERIODS, ...MONTHS_OPT], sel.p, 'id="ex-p"')}</div>
-    <button class="menu-item" id="ex-pdf"><span class="t-icon bg-soft-pink">📄</span><span class="grow"><b>Análise em PDF</b><small>Resumo, gráficos, categorias e todas as movimentações</small></span><span class="t-go">›</span></button>
-    <button class="menu-item" id="ex-csv"><span class="t-icon bg-soft-emerald">📊</span><span class="grow"><b>Planilha</b><small>Abre no Excel e pode voltar para o app</small></span><span class="t-go">›</span></button>
-    <h4>Importar</h4>
-    <label class="menu-item"><span class="t-icon bg-soft-violet">⬆︎</span><span class="grow"><b>Planilha</b><small>A que você exportou aqui, ou uma com as colunas Data, Descrição, Categoria, Tipo e Valor (.csv)</small></span><span class="t-go">›</span><input type="file" accept=".csv,text/csv" hidden data-change="finSheet"></label>
-    <small class="muted">Extrato do banco fica em Movimentações.</small></div>`, {
-    onMount: (r) => {
-      const run = (kind) => async () => { const X = await import('./finance-export.js'); const a = [r.querySelector('#ex-y').value, r.querySelector('#ex-p').value]; try { await (kind === 'pdf' ? X.exportPDF(...a) : X.exportSheet(...a)); } catch (e) { console.error(e); toast('Não consegui criar o arquivo'); } };
-      r.querySelector('#ex-pdf').addEventListener('click', run('pdf')); r.querySelector('#ex-csv').addEventListener('click', run('csv'));
-    },
-  });
+/* ---------------- exportar: um toque só ----------------
+   Visão geral = PDF com a análise e os lançamentos; Movimentações = planilha. Os dois do ano e período escolhidos. */
+A.finExport = async () => {
+  const a = [month().slice(0, 4), per()];
+  try { const X = await exporter(); await (ui.finTab === 'lanc' ? X.exportSheet(...a) : X.exportPDF(...a)); } catch (e) { console.error(e); toast('Não consegui criar o arquivo'); }
 };
-C.finSheet = async (el) => {
-  const f = el.files?.[0]; if (!f) return;
-  const { readSheet, importSheet } = await import('./finance-export.js');
+/** "Importar extrato" também aceita a planilha que saiu daqui. false = não é ela, segue como extrato */
+async function sheetImport(f) {
+  if (!/\.csv$/i.test(f.name || '') && f.type !== 'text/csv') return false;
+  const { readSheet, importSheet } = await exporter();
   const buf = await f.arrayBuffer(); let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1252').decode(buf); }
-  const got = readSheet(text);
-  if (!got) return toast('Essa planilha não tem as colunas esperadas. Extrato do banco é em Movimentações');
+  const got = readSheet(text); if (!got) return false;
   const extra = `${got.same ? ` ${got.same} já ${got.same > 1 ? 'estavam' : 'estava'} aqui e não ${got.same > 1 ? 'repetem' : 'repete'}.` : ''}${got.bad ? ` ${got.bad} linha${got.bad > 1 ? 's' : ''} sem data ou valor ${got.bad > 1 ? 'ficam' : 'fica'} de fora.` : ''}`;
-  if (!got.news.length) return toast(`Nada novo.${extra}`);
-  confirmSheet('Importar planilha?', `${got.news.length} lançamento${got.news.length > 1 ? 's novos entram' : ' novo entra'} nas suas finanças.${extra}`, 'Importar', () => { const n = importSheet(got.news); toast(`${n} lançamento${n > 1 ? 's importados' : ' importado'} 💜`); }, false);
-};
+  if (!got.news.length) toast(`Nada novo.${extra}`);
+  else confirmSheet('Importar planilha?', `${got.news.length} lançamento${got.news.length > 1 ? 's novos entram' : ' novo entra'} nas suas finanças.${extra}`, 'Importar', () => { const n = importSheet(got.news); toast(`${n} lançamento${n > 1 ? 's importados' : ' importado'} 💜`); }, false);
+  return true;
+}
 
 /* ---------------- categorias ---------------- */
 A.finCat = (el) => {

@@ -54,7 +54,7 @@ const ratesCard = () => { const r = rates(); return fold('iv-rates', 'Taxas usad
 
 export function tabInvest() {
   const items = I().items;
-  if (!items.length) return `<section class="card iv-empty"><span class="empty-icon">🐷</span><h3>Coloque aqui o que você já tem guardado</h3>
+  if (!items.length) return `<section class="card iv-empty"><span class="empty-icon">🐷</span><h3>Coloque aqui o que você deseja guardar</h3>
       <p class="muted">Poupança, CDB, caixinha, Tesouro, LCI… O app calcula quanto rende e desconta o IR. Nada daqui entra nas suas receitas e despesas.</p>
       <button class="btn primary block" data-act="ivLaunch">+ Lançar</button></section>${ratesCard()}`;
   const t = totals(), tax = t.ir + t.iof;

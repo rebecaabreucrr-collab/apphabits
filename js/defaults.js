@@ -300,7 +300,7 @@ export const PHRASES = [
 export const DASH = {
   frase: ['Frase do dia', '✨', 'Uma frase diferente por dia, ou as suas'], resumo: ['Hábitos e quadrado ao lado', '📊', 'Progresso do dia e mais um assunto à sua escolha'], semana: ['Semana', '🗓️', 'Os dias da semana, para trocar de dia'],
   rotina: ['Rotina do dia', '✅', 'Suas tarefas de hoje'], agua: ['Água', '💧', 'Quanto já bebeu e botões para somar'], cards: ['Cards de resumo', '🧩', 'Um quadradinho para cada tela'], desafio: ['Metas do desafio', '🎯', 'Itens do desafio para marcar'],
-  agenda: ['Compromissos do dia', '📅', 'O que está na agenda'], remedios: ['Remédios do dia', '💊', 'Doses de hoje, com o botão Registrar'], metas: ['Minhas metas', '🏆', 'As próximas metas e quanto falta'], financas: ['Finanças do mês', '👛', 'Entrou, saiu e sobrou'], nota: ['Bloco de notas', '📝', 'Um espaço livre para escrever'],
+  agenda: ['Compromissos do dia', '📅', 'O que está na agenda'], remedios: ['Remédios do dia', '💊', 'Doses de hoje, é só tocar para registrar'], metas: ['Minhas metas', '🏆', 'As próximas metas e quanto falta'], financas: ['Finanças do mês', '👛', 'Entrou, saiu e sobrou'], nota: ['Bloco de notas', '📝', 'Um espaço livre para escrever'],
 };
 export const DASH_NAMES = Object.fromEntries(Object.entries(DASH).map(([k, [n]]) => [k, n]));
 

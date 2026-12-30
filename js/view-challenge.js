@@ -51,7 +51,7 @@ function renderChallenge() {
   </section>
   ${st.finished ? `<section class="card done-card"><h2>Você chegou ao fim! 🏆</h2>
     <p>Aproveitamento de <b>${Math.round(st.overall * 100)}%</b> e <b>${st.perfect}</b> dia(s) perfeito(s) de ${c.days}.</p>
-    <div class="row gap"><button class="btn primary grow" data-act="chalNew">+ Novo desafio</button><button class="btn ghost grow" data-act="chalEdit">Editar / estender</button></div></section>` : ''}
+    <button class="btn primary block" data-act="chalNew">+ Novo desafio</button></section>` : ''}
   <div class="stats three">
     <div class="stat"><span>★</span><b>${st.perfect}</b><small>dias perfeitos</small></div>
     <div class="stat"><span>🔥</span><b>${st.streak}</b><small>sequência</small></div>

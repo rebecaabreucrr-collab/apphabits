@@ -101,6 +101,11 @@ document.addEventListener('keydown', (e) => {
    <li class="swipe"><div class="sw-body">…</div><div class="sw-acts">botões</div></li> */
 export const swipeActs = (list) => `<div class="sw-acts" inert>${list.map((x) => `<button type="button" class="sw-btn ${x.cls}" data-act="${x.act}" ${x.data}><span>${svg(x.icon)}</span><small>${x.label}</small></button>`).join('')}</div>`;
 
+/** dica que some depois que a pessoa já arrastou uma vez neste aparelho */
+const KNOWN = 'minharotina.arrastar';
+const known = () => { try { return !!localStorage.getItem(KNOWN); } catch { return false; } };
+export const swipeHint = (text) => (known() ? '' : `<p class="sw-hint">${text}</p>`);
+
 let s = null, openRow = null;
 const stopSwipe = () => { if (s) clearTimeout(s.timer); s = null; };
 const showActs = (row) => { stopSwipe(); blockClick = true; openSwipe(row); };
@@ -108,6 +113,7 @@ const setX = (row, x) => row.style.setProperty('--dx', `${x}px`);
 function openSwipe(row, right = false) {
   if (openRow && openRow !== row) closeSwipe();
   const acts = row.querySelector('.sw-acts');
+  try { localStorage.setItem(KNOWN, '1'); } catch { /* sem espaço: a dica continua */ }
   acts.inert = false; row.classList.add('sw-open'); row.classList.toggle('sw-r', right); setX(row, (right ? 1 : -1) * acts.offsetWidth); openRow = row;
 }
 export function closeSwipe() {
