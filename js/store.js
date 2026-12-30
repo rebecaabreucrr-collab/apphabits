@@ -56,6 +56,8 @@ function migrate(s) {
   for (const d of ['resumo', 'semana', 'agua', 'cards', 'rotina', 'desafio', 'frase']) {
     if (!s.settings.dash.some((x) => x.id === d)) s.settings.dash[d === 'frase' ? 'unshift' : 'push']({ id: d, on: true });
   }
+  // blocos novos entram desligados: ela escolhe em Mais → Tela Hoje
+  for (const d of ['agenda', 'remedios', 'metas', 'financas', 'nota']) if (!s.settings.dash.some((x) => x.id === d)) s.settings.dash.push({ id: d, on: false });
   // a rotina do dia volta para a página inicial, logo depois da semana (uma vez; podia ter sido desmarcada sem querer ao arrastar)
   if (!s.profile.rotinaBack) {
     s.profile.rotinaBack = true;
@@ -108,6 +110,13 @@ function migrate(s) {
   s.settings.tabs = (s.settings.tabs || []).filter((t) => !['looks', 'pontos'].includes(t.id));
   delete s.points;
   if (s.settings.home?.cards) s.settings.home.cards = s.settings.home.cards.filter((c) => c.id !== 'looks');
+  // Cuidados virou duas telas: Skincare e Cabelo (se a barra estiver cheia, Cabelo fica em Mais)
+  { const tabs = s.settings.tabs, i = tabs.findIndex((t) => t.id === 'cuidados');
+    if (i >= 0) {
+      const has = (id) => tabs.some((t) => t.id === id);
+      const news = [['skincare', 'Skincare'], ['cabelo', 'Cabelo']].filter(([id]) => !has(id)).slice(0, 7 - tabs.length).map(([id, label]) => ({ id, label }));
+      tabs.splice(i, 1, ...news);
+    } }
   const H = defaultHome();
   s.settings.home ||= H;
   for (const k of Object.keys(H)) if (s.settings.home[k] === undefined) s.settings.home[k] = H[k];

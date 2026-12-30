@@ -3,6 +3,7 @@ import { load, state } from './store.js';
 import { $, dateKey, fmtTimer, esc, greeting } from './utils.js';
 import { iconize, svg } from './icons.js';
 import { TAB_DEFS } from './defaults.js';
+import { applyLook } from './look.js';
 import { routes as meds } from './view-meds.js';
 import { routes as report } from './view-report.js';
 import { routes as finance } from './view-finance.js';
@@ -57,13 +58,6 @@ function renderTabs() {
   bar.style.gridTemplateColumns = `repeat(${ids.length}, 1fr)`;
   bar.innerHTML = ids.map((id) => `<a href="#/${id}" data-tab="${id}">${svg(TAB_DEFS[id].icon)}<span>${esc(labels[id] || TAB_DEFS[id].label)}</span></a>`).join('');
 }
-function applyLook() {
-  const st = state.settings;
-  const root = document.documentElement;
-  root.className = `layout-${st.layout || 'rosa'}`;
-  if (st.theme === 'auto') delete root.dataset.theme; else root.dataset.theme = st.theme;
-}
-
 let lastPath = null;
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');

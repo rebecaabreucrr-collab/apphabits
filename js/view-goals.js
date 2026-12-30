@@ -20,7 +20,7 @@ export const GOAL_KINDS = {
   agua: { label: 'Dias batendo a meta de água (automático)', unit: 'dias' },
 };
 const G = () => (state.goals ||= []);
-const fmtVal = (g, v) => (g.kind === 'economia' ? money(v) : `${(Math.round(v * 10) / 10).toLocaleString('pt-BR')} ${g.kind === 'manual' ? g.unit || '' : GOAL_KINDS[g.kind].unit}`.trim());
+export const fmtVal = (g, v) => (g.kind === 'economia' ? money(v) : `${(Math.round(v * 10) / 10).toLocaleString('pt-BR')} ${g.kind === 'manual' ? g.unit || '' : GOAL_KINDS[g.kind].unit}`.trim());
 
 export function goalProgress(g) {
   const start = g.start || dateKey(); const due = g.deadline ? lastDay(g.deadline.slice(0, 7)) : ''; // vale o mês inteiro

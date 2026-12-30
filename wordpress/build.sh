@@ -10,7 +10,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 cp -r "$ROOT/wordpress/minha-rotina" "$WORK/minha-rotina"
 mkdir -p "$WORK/minha-rotina/app"
-cp -r "$ROOT/index.html" "$ROOT/manifest.webmanifest" "$ROOT/sw.js" "$ROOT/css" "$ROOT/js" "$ROOT/icons" "$ROOT/lib" "$WORK/minha-rotina/app/"
+cp -r "$ROOT/index.html" "$ROOT/manifest.webmanifest" "$ROOT/sw.js" "$ROOT/css" "$ROOT/js" "$ROOT/icons" "$ROOT/fonts" "$ROOT/lib" "$WORK/minha-rotina/app/"
 if [ -n "$BACKUP" ]; then
   python3 -I - "$BACKUP" "$WORK/minha-rotina/includes/backup-inicial.php" <<'PY'
 import json, sys

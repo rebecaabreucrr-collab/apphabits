@@ -91,7 +91,7 @@ export function eventsBetween(s, e) {
   } else list = AG().items.filter((x) => x.date >= s && x.date <= e).map((x) => ({ ...x, src: 'meu' }));
   return list.sort((a, b) => (a.date + (a.allDay ? '' : a.time || '99')).localeCompare(b.date + (b.allDay ? '' : b.time || '99')));
 }
-const when = (x) => (x.allDay ? 'Dia todo' : `${x.time || ''}${x.end ? '–' + x.end : ''}`);
+export const when = (x) => (x.allDay ? 'Dia todo' : `${x.time || ''}${x.end ? '–' + x.end : ''}`);
 
 /* ---------- tela ---------- */
 /** calendário do mês em grade: cada dia mostra os compromissos (horário + nome) e "+N" quando não cabem */

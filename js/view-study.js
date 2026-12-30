@@ -3,7 +3,7 @@
 import { state, save } from './store.js';
 import { esc, dateKey, fmtTimer, fmtMinutes, fmtShort, fmtLong, uid, pad, toMin, WD } from './utils.js';
 import { durationField, readDuration, timeRangeFields, rangeFromNow, bindTimeRange, fmtRange } from './forms.js';
-import { A, C, ui, sheet, rerender, toast, empty, confirmSheet } from './ui.js';
+import { A, C, ui, sheet, rerender, toast, empty, confirmSheet, fold, closeSheet } from './ui.js';
 import { setDone, isDone, tasksFor } from './logic.js';
 
 const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -39,6 +39,8 @@ function beep() {
   } catch { /* sem som */ }
   navigator.vibrate?.([200, 100, 200]);
 }
+/** escolha entre cronômetro e pomodoro, dentro do próprio cartão do tempo */
+export const modePick = (P, on) => `<select class="mode-pick" data-change="${P}Mode" aria-label="Como contar o tempo"><option value="crono" ${on ? '' : 'selected'}>Cronômetro</option><option value="pomo" ${on ? 'selected' : ''}>Pomodoro</option></select>`;
 /** a Leitura também usa o pomodoro (mesmo motor) */
 export const READ_POMO = { key: 'reading', verb: 'ler', grad: 'orange' };
 export function pomoCard(cfg, P, pre) {
@@ -50,7 +52,7 @@ export function pomoCard(cfg, P, pre) {
        <button class="btn white grow" data-act="${P}PomoFinish">⏹ Finalizar</button>`;
   const canReset = !fresh || p.cycles > 0 || t.acc > 0;
   return `<section class="card timer-card pomo bg-grad-${p.phase === 'pausa' ? 'sky' : cfg.grad} ${active ? 'running' : ''}">
-    <small>${p.phase === 'pausa' ? `☕ Pausa · ${focusMin('pausa')} min` : `🎯 Foco · ciclo ${p.cycles + 1}`}${paused ? ' (pausado)' : ''}</small>
+    ${modePick(P, true)}<small>${p.phase === 'pausa' ? `☕ Pausa · ${focusMin('pausa')} min` : `🎯 Foco · ciclo ${p.cycles + 1}`}${paused ? ' (pausado)' : ''}</small>
     <div class="timer" data-pomo="${cfg.key}">${fmtTimer(pomoRemaining(p))}</div>
     <small>Tempo focado: <b data-track-timer="${cfg.key}">${fmtTimer(t.acc + (t.running && t.startedAt ? (Date.now() - t.startedAt) / 1000 : 0))}</b> · ${p.cycles} ciclo(s) completo(s)</small>
     ${pre ? `<small class="st-pre">Retomando: <b>${esc(pre.materia)}${pre.assunto ? ' · ' + esc(pre.assunto) : ''}</b></small>` : ''}
@@ -64,7 +66,7 @@ C.focusSet = (el) => { (state.focus ||= {})[el.dataset.k] = Number(el.value); sa
 /** chamado a cada segundo: troca foco ↔ pausa na hora certa (mesmo se o app ficou em segundo plano) */
 /** botões do pomodoro (Estudo, Inglês e Leitura) */
 export function pomoActions(cfg, P, { start, pause, finish }) {
-  A[P + 'Mode'] = (el) => { const p = POMO(cfg); const on = el.dataset.m === 'pomo'; if (p.on === on) return; if (!on) pomoStop(cfg); p.on = on; save(); rerender(); };
+  C[P + 'Mode'] = (el) => { const p = POMO(cfg); const on = el.value === 'pomo'; if (p.on === on) return; if (!on) pomoStop(cfg); p.on = on; save(); rerender(); };
   A[P + 'PomoStart'] = () => { const p = POMO(cfg); p.phase = 'foco'; p.endsAt = Date.now() + focusMin('foco') * 60000; p.left = null; start(); };
   A[P + 'PomoPause'] = () => { const p = POMO(cfg); if (!p.endsAt) return; p.left = p.endsAt - Date.now(); p.endsAt = null; if (p.phase === 'foco') pause(); else { save(); rerender(); } };
   A[P + 'PomoResume'] = () => { const p = POMO(cfg); if (p.left == null) return; p.endsAt = Date.now() + p.left; p.left = null; if (p.phase === 'foco') start(); else { save(); rerender(); } };
@@ -134,16 +136,10 @@ function makeTrack(cfg) {
     }).join('')}</div>`;
   }
 
-  function sessionCard(x) {
-    return `<article class="st-item">
-      <div class="row between"><b>${esc(x.materia || `Sem ${cfg.field.toLowerCase()}`)}</b><span class="badge bg-soft-${cfg.grad}">${esc(srcLabel(x))}</span></div>
-      ${x.assunto ? `<p class="st-topic">${esc(x.assunto)}</p>` : ''}
-      <small>${fmtRange(x) ? fmtRange(x) + ' · ' : ''}${fmtMinutes((x.seconds || 0) / 60)} ${cfg.unit}</small>
-      ${x.obs ? `<p class="note"><b>Onde parei:</b> ${esc(x.obs).replace(/\n/g, '<br>')}</p>` : ''}
-      <div class="row gap st-actions"><button class="btn small primary" data-act="${P}Resume" data-id="${x.id}">▶︎ Retomar</button>
-        <button class="btn small ghost" data-act="${P}Edit" data-id="${x.id}">Editar</button></div>
-    </article>`;
-  }
+  const info = (x) => `${fmtRange(x) ? fmtRange(x) + ' · ' : ''}${fmtMinutes((x.seconds || 0) / 60)}${srcLabel(x) ? ' · ' + esc(srcLabel(x)) : ''}`;
+  /** linha do histórico: tocar abre para ver tudo, editar ou retomar */
+  const sessionRow = (x) => `<li data-act="${P}Edit" data-id="${x.id}"><div class="grow"><b>${esc(x.materia || `Sem ${cfg.field.toLowerCase()}`)}${x.assunto ? ` <span class="muted">· ${esc(x.assunto)}</span>` : ''}</b><small>${info(x)}</small>
+      ${x.obs ? `<small>Parei em: ${esc(x.obs)}</small>` : ''}</div><span class="t-go">›</span></li>`;
 
   function render() {
     const k = dateKey();
@@ -163,9 +159,8 @@ function makeTrack(cfg) {
         : `<button class="btn white grow big" data-act="${P}Start">▶︎ Começar a ${cfg.verb}</button>`;
     const pomo = POMO(cfg);
     return `<header class="page-head top"><h1>${cfg.title}</h1><div class="ph-right"><button class="link" data-act="${P}New">+ Registrar</button></div></header>
-    <div class="seg mode-seg">${[['crono', '⏱️ Cronômetro'], ['pomo', '⏰ Pomodoro']].map(([k, l]) => `<button class="${(pomo.on ? 'pomo' : 'crono') === k ? 'on' : ''}" data-act="${P}Mode" data-m="${k}">${l}</button>`).join('')}</div>
     ${pomo.on ? pomoCard(cfg, P, pre) : `<section class="card timer-card bg-grad-${cfg.grad} ${t.running ? 'running' : ''}">
-      <small>${t.running ? cfg.doing : el > 0 ? 'Pausado' : `Cronômetro ${cfg.unit}`}</small>
+      ${modePick(P, false)}<small>${t.running ? cfg.doing : el > 0 ? 'Pausado' : '&nbsp;'}</small>
       <div class="timer" data-track-timer="${cfg.key}">${fmtTimer(el)}</div>
       ${pre ? `<small class="st-pre">Retomando: <b>${esc(pre.materia)}${pre.assunto ? ' · ' + esc(pre.assunto) : ''}</b></small>` : ''}
       <div class="row gap mt">${btns}</div>
@@ -174,20 +169,16 @@ function makeTrack(cfg) {
       <div class="stat"><span>⏱️</span><b>${fmtMinutes(dayOf(cfg, k) / 60)}</b><small>hoje</small></div>
       <div class="stat"><span>${cfg.icon}</span><b>${new Set(S().sessions.map((x) => x.date)).size}</b><small>dias praticados</small></div>
     </div>
-    ${last ? `<section class="card resume-card"><div class="card-head"><h2>📌 Continuar de onde parei</h2><small>${fmtShort(last.date)}</small></div>${sessionCard(last)}</section>` : ''}
-    <section class="card"><div class="card-head"><h2>⏰ Horários ${cfg.key === 'study' ? 'de estudo' : 'de inglês'}</h2></div>
-      <p class="small muted">Ligue manhã, noite ou os dois e marque os dias de cada um. Eles aparecem na rotina do dia.</p>
-      ${Object.keys(SLOTS).map(slotBlock).join('')}
-      ${weekOverview()}
-    </section>
-    <section><div class="card-head pad"><h2>📖 Histórico</h2></div>
-      ${groups.length > 1 ? `<div class="chips scroll">${['', ...groups].map((m) => `<button class="chip ${f === m ? 'on' : ''}" data-act="${P}Filter" data-m="${esc(m)}">${m ? esc(m) : 'Todas'}</button>`).join('')}</div>` : ''}
-      ${Object.keys(byDay).length ? Object.entries(byDay).map(([d, xs]) => `<section class="card st-day">
-        <div class="card-head"><h2>${fmtLong(d)}</h2><small>${fmtMinutes(xs.reduce((a, x) => a + (x.seconds || 0), 0) / 60)}</small></div>
-        ${xs.map(sessionCard).join('')}</section>`).join('')
-        : empty(cfg.icon, cfg.empty, 'Use o cronômetro ou toque em "+ Registrar" para guardar o que fez e onde parou.')}
-    </section>`;
+    ${last ? `<section class="card resume-card"><div class="grow"><small>📌 Continuar de onde parei · ${fmtShort(last.date)}</small><b>${esc(last.materia || '')}${last.assunto ? ` · ${esc(last.assunto)}` : ''}</b>
+      ${last.obs ? `<p>${esc(last.obs).replace(/\n/g, '<br>')}</p>` : ''}</div><button class="btn small primary" data-act="${P}Resume" data-id="${last.id}">Retomar</button></section>` : ''}
+    ${fold(P + 'hor', 'Horários', slotsText(), `<p class="small muted">Aparecem na rotina do dia.</p>${Object.keys(SLOTS).map(slotBlock).join('')}${weekOverview()}`)}
+    ${all.length ? fold(P + 'hist', 'Histórico', `${all.length} registro${all.length > 1 ? 's' : ''} · ${fmtMinutes(all.reduce((a, x) => a + (x.seconds || 0), 0) / 60)}`, `
+      ${groups.length > 1 ? `<select class="mini-select" data-change="${P}Filter" aria-label="${cfg.field}">${['', ...groups].map((m) => `<option value="${esc(m)}" ${f === m ? 'selected' : ''}>${m ? esc(m) : 'Tudo'}</option>`).join('')}</select>` : ''}
+      ${Object.entries(byDay).map(([d, xs]) => `<div class="st-hday"><div class="card-head"><h3>${fmtLong(d)}</h3><small>${fmtMinutes(xs.reduce((a, x) => a + (x.seconds || 0), 0) / 60)}</small></div>
+        <ul class="mini-list st-list">${xs.map(sessionRow).join('')}</ul></div>`).join('')}`)
+      : empty(cfg.icon, cfg.empty, 'Use o cronômetro ou toque em "+ Registrar" para guardar o que fez e onde parou.')}`;
   }
+  const slotsText = () => Object.keys(SLOTS).map((k) => [SLOTS[k].label.split(' ')[1], slotItem(k)]).filter(([, r]) => r?.days.length).map(([l, r]) => `${l} ${r.time}${r.end ? `–${r.end}` : ''}, ${r.days.length === 7 ? 'todos os dias' : `${r.days.length}× na semana`}`).join(' · ') || 'nenhum ligado';
 
   function entrySheet(x, { seconds = 0, fromTimer = false, prefill } = {}) {
     const isNew = !x;
@@ -208,7 +199,7 @@ function makeTrack(cfg) {
       ${durationField(mins, `Tempo ${cfg.unit}`)}
       <label class="field"><span>Observação / onde parei</span><textarea name="obs" rows="4" placeholder="Ex.: parei na aula 5, página 120, revisar...">${esc(base.obs || '')}</textarea></label>
       <button class="btn primary block">Salvar</button>
-      ${isNew ? '' : '<button type="button" class="btn danger-ghost block" id="del-st">Excluir registro</button>'}</form>`, {
+      ${isNew ? '' : `<button type="button" class="btn ghost block" data-act="${P}Resume" data-id="${x.id}">▶︎ Retomar daqui</button><button type="button" class="btn danger-ghost block" id="del-st">Excluir registro</button>`}</form>`, {
       onMount: (root) => {
         bindTimeRange(root);
         const sync = () => { root.querySelector('#src-other').hidden = root.querySelector('[name=fonte]:checked')?.value !== 'Outras fontes'; };
@@ -250,13 +241,14 @@ function makeTrack(cfg) {
   A[P + 'New'] = () => entrySheet(undefined, { prefill: ui[P + 'Prefill'] });
   A[P + 'Edit'] = (el) => entrySheet(S().sessions.find((x) => x.id === el.dataset.id));
   A[P + 'Resume'] = (el) => {
+    closeSheet();
     const x = S().sessions.find((q) => q.id === el.dataset.id);
     ui[P + 'Prefill'] = { materia: x.materia, assunto: x.assunto, fonte: x.fonte, fonteOutra: x.fonteOutra };
     if (!T().running) A[P + 'Start'](); else rerender();
     toast(x.obs ? `Você parou em: ${x.obs.slice(0, 60)}` : `Bora ${cfg.verb}! ${cfg.icon}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  A[P + 'Filter'] = (el) => { ui[P + 'Filter'] = el.dataset.m; rerender(); };
+  C[P + 'Filter'] = (el) => { ui[P + 'Filter'] = el.value; rerender(); };
   C[P + 'Slot'] = (el) => { const r = state.routine.find((x) => x.id === el.dataset.id); if (!r) return; r[el.dataset.f] = el.value; save(); toast('Horário salvo'); rerender(); };
   C[P + 'SlotOn'] = (el) => {
     const key = el.dataset.slot; const d = SLOTS[key];

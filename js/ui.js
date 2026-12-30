@@ -4,7 +4,7 @@ import { iconize } from './icons.js';
 
 export const A = {}; // ações de clique: data-act="nome"
 export const C = {}; // ações de change: data-change="nome"
-export const ui = { date: dateKey(), careTab: 'skincare', skinKey: 'am' };
+export const ui = { date: dateKey() };
 
 let renderFn = () => {};
 export const setRender = (f) => { renderFn = f; };
@@ -95,3 +95,9 @@ export const empty = (icon, title, text, btn = '') =>
   `<div class="empty"><div class="empty-icon">${icon}</div><h3>${esc(title)}</h3><p class="muted">${esc(text)}</p>${btn}</div>`;
 
 export const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label)}</option>`;
+
+/** caixinha de escolha: nome pequeno em cima e valor em negrito. options = [[valor, texto], …] */
+export const pick = (label, change, options, sel, data = '') => `<label class="pick-box"><span>${label}</span><select data-change="${change}" ${data} aria-label="${esc(label)}">${options.map(([v, l]) => opt(v, l, sel)).join('')}</select></label>`;
+/** parte recolhida da tela; continua aberta quando a tela é redesenhada */
+export const fold = (id, title, sub, body, cls = '') => `<details class="card fold ${cls}" data-fold="${id}" ${ui.folds?.[id] ? 'open' : ''}><summary><span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></summary><div class="fold-body">${body}</div></details>`;
+document.addEventListener('toggle', (e) => { const id = e.target.dataset?.fold; if (id && e.target.isConnected) (ui.folds ||= {})[id] = e.target.open; }, true);

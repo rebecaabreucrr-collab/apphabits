@@ -1,7 +1,7 @@
 // Sono: registro de dormir/acordar, qualidade, meta de horas e gráfico das últimas noites.
 import { state, save } from './store.js';
 import { esc, dateKey, addDays, fmtShort, fmtMinutes, parseKey, WD } from './utils.js';
-import { A, C, ui, rerender, toast, ring, bar, opt, confirmSheet } from './ui.js';
+import { A, C, ui, rerender, toast, ring, bar, opt, fold, confirmSheet } from './ui.js';
 
 const SL = () => (state.sleep ||= { goalHours: 8, bedtime: '21:00', wake: '05:00', log: {} });
 
@@ -48,35 +48,37 @@ function renderSleep() {
   const today = s.log[t];
   const days = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)).map((d) => ({ d, h: s.log[d] ? sleepHours(s.log[d]) : 0, lab: WD[parseKey(d).getDay()][0] }));
   const wk = sleepRange(addDays(t, -6), t);
-  const hist = Object.keys(s.log).sort().reverse().slice(0, 10);
+  const hist = Object.keys(s.log).sort().reverse();
   return `<header class="page-head top"><h1>Sono</h1></header>
-  <form class="card form sleep-form" id="sleep-form">
-    <h2>${today ? 'Noite registrada ✓' : 'Como você dormiu esta noite?'}</h2>
+  ${today && !ui.sleepOpen ? `<section class="card sl-today"><div class="grow"><small>Noite registrada ✓</small><b>${hm(sleepHours(today))}</b><small>${today.bed} → ${today.wake}${today.note ? ` · ${esc(today.note)}` : ''}</small></div>${tag(sleepClass(sleepHours(today)))}<button class="link" data-act="sleepEdit">Editar</button></section>`
+    : `  <form class="card form sleep-form" id="sleep-form">
+    <h2>Como você dormiu esta noite?</h2>
     <div class="row gap"><label class="field grow"><span>Dormi às</span><input type="time" name="bed" value="${today?.bed || s.bedtime}"></label>
       <label class="field grow"><span>Acordei às</span><input type="time" name="wake" value="${today?.wake || s.wake}"></label></div>
     <p class="sl-prev" id="sleep-prev">${today ? (() => { const c = sleepClass(sleepHours(today)); return `${tag(c)} ${c.txt}`; })() : ''}</p>
     <label class="field"><span>Anotação (opcional)</span><input name="note" value="${esc(today?.note || '')}" placeholder="Ex.: acordei de madrugada, café tarde…"></label>
     <button class="btn primary block">${today ? 'Atualizar' : 'Salvar noite'}</button>
-  </form>
+  </form>`}
   <section class="card sl-sum">
     <div class="row between"><b>${wk.n ? `Média dos últimos 7 dias: ${hm(wk.avg)}` : 'Registre suas noites'}</b>${wk.n ? tag(sleepClass(wk.avg)) : ''}</div>
     ${bar(wk.n ? wk.avg / s.goalHours : 0)}
     <small>${wk.n ? `${wk.ok} de ${wk.n} noite${wk.n === 1 ? '' : 's'} na meta · ` : ''}Meta: ${String(s.goalHours).replace('.', ',')}h por noite</small>
     <small>Para acordar às ${s.wake} com ${String(s.goalHours).replace('.', ',')}h de sono, deite às <b>${(() => { const [h, m] = s.wake.split(':').map(Number); let x = h * 60 + m - s.goalHours * 60; x = (x + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; })()}</b></small></section>
   <section class="card"><div class="card-head"><h2>Últimas 2 semanas</h2><small>toque numa barra</small></div>${chart(days)}</section>
-  <section class="card"><h2>Meta de sono</h2>
-    <div class="row gap"><label class="field grow"><span>Horas por noite</span><select data-change="sleepSet" data-k="goalHours">${[6, 6.5, 7, 7.5, 8, 8.5, 9].map((h) => opt(h, `${String(h).replace('.', ',')}h`, s.goalHours)).join('')}</select></label>
-      <label class="field grow"><span>Quero acordar às</span><input type="time" value="${s.wake}" data-change="sleepSet" data-k="wake"></label></div></section>
-  ${hist.length ? `<section class="card"><h2>Histórico</h2><ul class="mini-list">${hist.map((d) => { const l = s.log[d]; const h = sleepHours(l); return `<li><div class="grow"><b>${fmtShort(d)} · ${hm(h)}</b>
+  ${hist.length ? fold('sl-hist', 'Histórico', `${hist.length} noite${hist.length > 1 ? 's' : ''}`, `<ul class="mini-list">${hist.map((d) => { const l = s.log[d]; const h = sleepHours(l); return `<li><div class="grow"><b>${fmtShort(d)} · ${hm(h)}</b>
     <small>${l.bed} → ${l.wake}${l.note ? ' · ' + esc(l.note) : ''}</small></div>${tag(sleepClass(h))}
-    <button class="icon-btn sm" data-act="sleepDel" data-d="${d}" aria-label="Apagar">✕</button></li>`; }).join('')}</ul></section>` : ''}`;
+    <button class="icon-btn sm" data-act="sleepDel" data-d="${d}" aria-label="Apagar">✕</button></li>`; }).join('')}</ul>`) : ''}
+  ${fold('sl-goal', 'Meta de sono', `${String(s.goalHours).replace('.', ',')}h por noite · acordar às ${s.wake}`, `
+    <div class="row gap"><label class="field grow"><span>Horas por noite</span><select data-change="sleepSet" data-k="goalHours">${[6, 6.5, 7, 7.5, 8, 8.5, 9].map((h) => opt(h, `${String(h).replace('.', ',')}h`, s.goalHours)).join('')}</select></label>
+      <label class="field grow"><span>Quero acordar às</span><input type="time" value="${s.wake}" data-change="sleepSet" data-k="wake"></label></div>`)}`;
 }
+A.sleepEdit = () => { ui.sleepOpen = true; rerender(); };
 document.addEventListener('submit', (e) => {
   if (e.target.id !== 'sleep-form') return;
   e.preventDefault();
   const fd = new FormData(e.target);
   const l = { bed: fd.get('bed') || SL().bedtime, wake: fd.get('wake') || SL().wake, note: String(fd.get('note') || '').trim() };
-  SL().log[dateKey()] = l; SL().bedtime = l.bed;
+  SL().log[dateKey()] = l; SL().bedtime = l.bed; ui.sleepOpen = false;
   save(); const h = sleepHours(l);
   const c = sleepClass(h);
   toast(c.k === 'ok' ? `${hm(h)} de sono — dentro da meta! 💜` : `${hm(h)} de sono — ${c.label.toLowerCase()}`); rerender();

@@ -111,8 +111,26 @@ export function ensureBills(month) {
   if (changed) save();
 }
 
+/* ---------- período: um mês, trimestre, semestre ou o ano todo ---------- */
+export const PERIODS = [['ano', 'Ano todo'], ['s1', '1º semestre'], ['s2', '2º semestre'], ['t1', '1º trimestre'], ['t2', '2º trimestre'], ['t3', '3º trimestre'], ['t4', '4º trimestre']];
+const SPAN = { ano: [1, 12], s1: [1, 6], s2: [7, 12], t1: [1, 3], t2: [4, 6], t3: [7, 9], t4: [10, 12] };
+/** meses ("2026-01"…) de um período; per = chave de PERIODS ou "01" a "12" */
+export function periodMonths(year, per) {
+  const [a, b] = SPAN[per] || [Number(per), Number(per)];
+  return Array.from({ length: b - a + 1 }, (_, i) => `${year}-${pad(a + i)}`);
+}
+export const periodLabel = (year, per) => (SPAN[per] ? `${year} · ${PERIODS.find(([k]) => k === per)[1]}` : monthLabel(`${year}-${per}`));
+/** anos que têm lançamento, mais o atual e o próximo */
+export function years() {
+  const now = Number(dateKey().slice(0, 4)), l = F().entries.map((e) => Number(entryMonth(e).slice(0, 4))).filter((y) => y > 1990 && y < 2100);
+  const a = Math.min(now, ...l), b = Math.max(now + 1, ...l);
+  return Array.from({ length: b - a + 1 }, (_, i) => String(b - i));
+}
+
+/** soma de um mês ("2026-12") ou de vários (lista de meses) */
 export function monthSummary(month) {
-  const es = F().entries.filter((e) => entryMonth(e) === month);
+  const set = new Set([].concat(month));
+  const es = F().entries.filter((e) => set.has(entryMonth(e)));
   const sum = (arr) => arr.reduce((a, e) => a + (Number(e.amount) || 0), 0);
   const rec = es.filter((e) => e.kind === 'receita'), des = es.filter((e) => e.kind === 'despesa');
   const byCat = {};

@@ -1,7 +1,7 @@
 // Finanças → Poupança: o que já tem guardado, rendimento, IR, movimentos, projeção e taxas do mercado.
 import { save } from './store.js';
 import { esc, dateKey, uid, diffDays } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, opt, confirmSheet } from './ui.js';
+import { A, C, ui, sheet, rerender, toast, opt, fold, confirmSheet } from './ui.js';
 import { money, parseMoney, monthLabel, shiftMonth, thisMonth } from './finance.js';
 import { I, TYPES, INDEXES, rates, setRates, annual, rateLabel, position, totals, gainSince, nextIr, irRate, iofRate, project } from './invest.js';
 import { trashBtn } from './drag.js';
@@ -10,6 +10,7 @@ const pct = (n, d = 2) => `${(Number(n) || 0).toLocaleString('pt-BR', { maximumF
 const dmy = (k) => k.split('-').reverse().join('/');
 const num = (v) => { const n = Number(String(v ?? '').replace('%', '').trim().replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const dec = (n) => String(n ?? '').replace('.', ',');
+const signed = (s) => (/^\s*[-−]/.test(String(s)) ? -1 : 1) * parseMoney(s);
 const byId = (id) => I().items.find((x) => x.id === id);
 const firstDate = (it) => it.moves.reduce((a, m) => (m.date < a ? m.date : a), '9999');
 const monthStart = () => { const d = new Date(); return dateKey(new Date(d.getFullYear(), d.getMonth(), 0)); }; // último dia do mês passado
@@ -59,20 +60,20 @@ export function tabInvest() {
   const items = I().items;
   if (!items.length) return `<section class="card iv-empty"><span class="empty-icon">🐷</span><h3>Coloque aqui o que você já tem guardado</h3>
       <p class="muted">Poupança, CDB, caixinha, Tesouro, LCI… O app calcula quanto rende e desconta o IR. Nada daqui entra nas suas receitas e despesas.</p>
-      <button class="btn primary block" data-act="ivNew">+ Adicionar o que já tenho</button></section>${ratesCard()}`;
+      <button class="btn primary block" data-act="ivLaunch">+ Lançar</button></section>${ratesCard()}`;
   const t = totals(); const month = items.reduce((a, it) => a + gainSince(it, monthStart()), 0);
-  return `<div class="iv-two"><button class="btn primary" data-act="ivLaunch">+ Lançar</button><button class="btn ghost" data-act="ivNew">Adicionar o que já tenho</button></div>
-  <p class="small muted iv-note">🔒 Separado das receitas e despesas: guardar, resgatar e render aqui não muda o seu mês.</p>
+  return `<button class="btn primary block iv-add" data-act="ivLaunch">+ Lançar</button>
   <div class="fx-stats">
     <div class="fx-stat blue"><small>🐷 Tenho hoje</small><b>${money(t.gross)}</b><em>antes do IR</em></div>
-    <div class="fx-stat pink"><small>⬇︎ Guardei</small><b>${money(t.principal)}</b><em>sem o rendimento</em></div>
+    <div class="fx-stat pink"><small>⬇︎ Valor investido</small><b>${money(t.principal)}</b><em>sem o rendimento</em></div>
     <div class="fx-stat green"><small>📈 Rendeu</small><b>${money(t.gain)}</b><em>${money(month)} neste mês</em></div>
     <div class="fx-stat yellow"><small>👛 Se eu resgatar hoje</small><b>${money(t.net)}</b><em>${t.ir + t.iof > 0.004 ? `já sem ${money(t.ir + t.iof)} de ${t.iof > 0.004 ? 'IR e IOF' : 'IR'}` : 'sem imposto a pagar'}</em></div>
   </div>
   <div class="iv-head"><h2>Meus investimentos</h2></div>
   <div class="iv-items">${items.map((it) => card(it, t.gross)).join('')}</div>
-  <div class="fx-grid">${history()}${projection()}${ratesCard()}</div>
-  <p class="small muted">Os valores são estimativas. O extrato do banco é o que vale: se der diferença, abra o investimento e use "Atualizar saldo".</p>`;
+  <div class="fx-grid">${history()}${projection()}</div>
+  ${fold('iv-rates', 'Taxas usadas', `Selic ${pct(rates().selic)} · CDI ${pct(rates().cdi)}`, ratesCard())}
+  <p class="small muted">🔒 Separado das receitas e despesas: nada daqui muda o seu mês. Os valores são estimativas. O extrato do banco é o que vale: se der diferença, abra o investimento e use "Atualizar saldo".</p>`;
 }
 /** cartão pequeno na Visão geral */
 export function investCard() {
@@ -81,18 +82,23 @@ export function investCard() {
   return `<button class="card fx-due" data-act="finTab" data-t="poup"><span class="t-icon bg-soft-violet">🐷</span><span class="grow"><b>${money(t.gross)} guardados</b><small>rendeu ${money(t.gain)} · não entra nas contas do mês</small></span><span class="t-go">›</span></button>`;
 }
 
-/* ---------- adicionar / editar ---------- */
-function itemSheet(it) {
-  const isNew = !it, first = TYPES.cdb;
+/* ---------- lançar / só adicionar / editar ---------- */
+/** escolhas do topo: Lançar (dinheiro que guardei agora) ou Só adicionar (o que eu já tinha) */
+const modeSeg = (on) => `<div class="seg">${[['lancar', 'Lançar'], ['add', 'Só adicionar']].map(([k, l]) => `<button type="button" class="${k === on ? 'on' : ''}" data-ivmode="${k}">${l}</button>`).join('')}</div>`;
+const whichField = (sel) => `<label class="field"><span>Em qual investimento</span><select name="iv">${I().items.map((x) => opt(x.id, x.inst ? `${x.name} · ${x.inst}` : x.name, sel)).join('')}${opt('novo', '+ Novo investimento', sel)}</select></label>`;
+const bindMode = (root, on) => root.querySelectorAll('[data-ivmode]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.ivmode !== on) (b.dataset.ivmode === 'add' ? itemSheet(undefined, 'add') : A.ivLaunch()); }));
+function itemSheet(it, mode = 'lancar') {
+  const isNew = !it, first = TYPES.cdb, launch = isNew && mode === 'lancar';
   const x = it || { name: '', type: 'cdb', inst: '', index: first.index, rate: first.rate, ir: first.ir, irPct: 15, end: '', note: '' };
-  sheet(isNew ? 'O que você já tem' : 'Editar investimento', `<form class="form">
+  sheet(isNew ? 'Poupança e investimentos' : 'Editar investimento', `<form class="form">${isNew ? `${modeSeg(mode)}<small class="muted">${launch ? 'Dinheiro que você guardou agora.' : 'O que você já tinha guardado antes.'}</small>` : ''}${launch && I().items.length ? whichField('novo') : ''}
     <label class="field"><span>Tipo</span><select name="type">${Object.entries(TYPES).map(([k, t]) => opt(k, t.label, x.type)).join('')}</select></label>
     <div class="row gap"><label class="field grow"><span>Nome (opcional)</span><input name="name" value="${esc(x.name)}" placeholder="Ex.: Reserva"></label>
       <label class="field grow"><span>Banco (opcional)</span><input name="inst" value="${esc(x.inst || '')}" placeholder="Ex.: Nubank"></label></div>
-    ${isNew ? `<label class="field"><span>Quanto você tem hoje (R$)</span><input name="v" inputmode="decimal" required placeholder="0,00"></label>
-    <div class="row gap"><label class="field grow"><span>Desse valor, quanto já é rendimento</span><input name="g" inputmode="decimal" placeholder="0,00"></label>
-      <label class="field grow"><span>Guardado desde</span><input type="date" name="since" value="${dateKey()}" max="${dateKey()}"></label></div>
-    <small class="muted">A data serve para calcular o IR certo. Se não souber o rendimento, deixe em branco.</small>` : ''}
+    ${isNew ? `<div class="row gap"><label class="field grow"><span>Valor investido (R$)</span><input name="p" inputmode="decimal" placeholder="0,00"></label>
+      <label class="field grow"><span>Quanto tem hoje (R$)</span><input name="v" inputmode="decimal" placeholder="${launch ? 'opcional' : '0,00'}"></label></div>
+    <div class="row gap"><label class="field grow"><span>Quanto já rendeu (R$)</span><input name="g" inputmode="decimal" placeholder="0,00"></label>
+      <label class="field grow"><span>${launch ? 'Data' : 'Guardado desde'}</span><input type="date" name="since" value="${dateKey()}" max="${dateKey()}"></label></div>
+    <small class="muted">${launch ? 'Preencha o valor investido. Se já rendeu, coloque também quanto tem hoje.' : 'Preencha dois dos três valores e o app calcula o outro. A data serve para o IR certo.'}</small>` : ''}
     <div class="row gap"><label class="field grow"><span>Como rende</span><select name="index">${Object.entries(INDEXES).map(([k, l]) => opt(k, l, x.index)).join('')}</select></label>
       <label class="field iv-rate" id="iv-rate"><span>Quanto (%)</span><input name="rate" inputmode="decimal" value="${dec(x.rate)}"></label></div>
     <small id="iv-year" class="iv-up"></small>
@@ -100,7 +106,7 @@ function itemSheet(it) {
       <label class="field iv-rate" id="iv-irpct"><span>IR (%)</span><input name="irPct" inputmode="decimal" value="${dec(x.irPct ?? 15)}"></label></div>
     <label class="field"><span>Vencimento (opcional)</span><input type="date" name="end" value="${x.end || ''}"></label>
     <label class="field"><span>Observação</span><input name="note" value="${esc(x.note || '')}"></label>
-    <button class="btn primary block">${isNew ? 'Adicionar' : 'Salvar'}</button>
+    <button class="btn primary block">${launch ? 'Lançar' : isNew ? 'Adicionar' : 'Salvar'}</button>
     ${isNew ? '' : '<button type="button" class="btn danger-ghost block" id="iv-del">Excluir investimento</button>'}</form>`, {
     onMount: (root) => {
       const f = root.querySelector('form').elements;
@@ -112,17 +118,37 @@ function itemSheet(it) {
       };
       f.type.addEventListener('change', () => { const t = TYPES[f.type.value]; f.index.value = t.index; f.rate.value = dec(t.rate); f.ir.value = t.ir; f.irPct.value = dec(t.irPct ?? 15); sync(); });
       root.addEventListener('input', sync); root.addEventListener('change', sync); sync();
+      if (isNew) { // investido + rendeu = hoje: completa o que falta com os dois últimos que foram digitados
+        bindMode(root, mode);
+        f.iv?.addEventListener('change', () => { if (f.iv.value !== 'novo') A.ivMove({ dataset: { id: f.iv.value, k: 'aporte', pick: '1' } }); });
+        const K = ['p', 'v', 'g']; let auto = '';
+        for (const k of K) f[k].addEventListener('input', () => {
+          if (auto === k) auto = '';
+          const vazios = K.filter((x) => x !== auto && !f[x].value.trim());
+          if (vazios.length > 1 || (auto && vazios.length)) { if (auto) { f[auto].value = ''; auto = ''; } return; }
+          auto ||= vazios[0] || (k === 'g' ? 'v' : 'g');
+          const n = (x) => signed(f[x].value), r = auto === 'g' ? n('v') - n('p') : auto === 'v' ? n('p') + n('g') : n('v') - n('g');
+          f[auto].value = r.toFixed(2).replace('.', ',');
+        });
+      }
       root.querySelector('#iv-del')?.addEventListener('click', () => confirmSheet('Excluir investimento?', `"${it.name}" e o histórico dele serão apagados.`, 'Excluir', () => { I().items = I().items.filter((q) => q !== it); save(); }));
     },
     onSubmit: (fd) => {
       const type = fd.get('type'), today = dateKey();
       const data = { type, name: fd.get('name').trim() || TYPES[type].label, inst: fd.get('inst').trim(), index: fd.get('index'), rate: num(fd.get('rate')), ir: fd.get('ir'), irPct: num(fd.get('irPct')), end: fd.get('end') || '', note: fd.get('note').trim() };
       if (isNew) {
-        const v = parseMoney(fd.get('v')), g = String(fd.get('g')).trim().startsWith('-') ? -parseMoney(fd.get('g')) : parseMoney(fd.get('g')), since = fd.get('since') || today;
-        if (!v) { toast('Coloque quanto você tem hoje'); return false; }
-        if (g >= v) { toast('O rendimento precisa ser menor que o total'); return false; }
+        const has = (k) => String(fd.get(k)).trim() !== '', since = fd.get('since') || today;
+        let p = signed(fd.get('p')), v = signed(fd.get('v')); const g = signed(fd.get('g'));
+        if (!has('p') && has('v')) p = v - g; else if (has('p') && !has('v')) v = p + g;
+        p = Math.round(p * 100) / 100; v = Math.round(v * 100) / 100;
+        if (!has('p') && !has('v')) { toast('Coloque o valor investido'); return false; }
+        if (p <= 0 || v <= 0) { toast('Confira os valores: o investido e o de hoje precisam ser maiores que zero'); return false; }
         if (since > today) { toast('A data não pode ser no futuro'); return false; }
-        I().items.push({ id: uid(), ...data, moves: [{ id: uid(), kind: 'inicial', date: today, since, v, p: Math.round((v - g) * 100) / 100 }] });
+        // lançou só o valor investido: o app calcula o rendimento desde a data
+        const move = launch && !has('v') && !has('g') ? { id: uid(), kind: 'aporte', date: since, v: p, note: '' } : { id: uid(), kind: 'inicial', date: today, since, v, p };
+        const item = { id: uid(), ...data, moves: [move] };
+        I().items.push(item); ui.ivLast = item.id;
+        if (launch) { save(); toast('Lançado 💜'); return undefined; }
         save(); toast('Adicionado 💜'); return undefined;
       }
       // taxa nova vale daqui para frente: guarda a anterior para o que já rendeu
@@ -131,7 +157,7 @@ function itemSheet(it) {
     },
   });
 }
-A.ivNew = () => itemSheet();
+A.ivNew = () => itemSheet(undefined, 'add');
 A.ivEdit = (el) => itemSheet(byId(el.dataset.id));
 
 /* ---------- detalhe ---------- */
@@ -141,7 +167,7 @@ function detail(it) {
   const line = (l, v, c = '') => `<div><span>${l}</span><b class="${c}">${v}</b></div>`;
   sheet(it.name, `<div class="iv-detail">
     <div class="iv-big"><small>Saldo hoje</small><b>${money(p.gross)}</b><small>${rateLabel(it)}${it.inst ? ` · ${esc(it.inst)}` : ''}</small></div>
-    <div class="iv-sum">${line('Guardado', money(p.principal))}${line('Rendimento', `${money(p.gain)}${p.principal ? ` (${pct((p.gain / p.principal) * 100)})` : ''}`, p.gain < 0 ? 'late-txt' : 'iv-up')}
+    <div class="iv-sum">${line('Valor investido', money(p.principal))}${line('Rendimento', `${money(p.gain)}${p.principal ? ` (${pct((p.gain / p.principal) * 100)})` : ''}`, p.gain < 0 ? 'late-txt' : 'iv-up')}
       ${it.ir === 'isento' ? line('Imposto de renda', 'isento') : line('Imposto de renda', `− ${money(p.ir)}`)}${p.iof > 0.004 ? line('IOF (menos de 30 dias)', `− ${money(p.iof)}`) : ''}${line('Você recebe se resgatar hoje', money(p.net), 'iv-net')}
       ${p.paid.ir + p.paid.iof > 0.004 ? line('Imposto já pago em resgates', money(p.paid.ir + p.paid.iof)) : ''}</div>
     ${nx && p.gross ? `<p class="small muted">IR do dinheiro mais antigo: ${pct(irRate(diffDays(old.since, today)))}. Cai para <b>${pct(nx.rate)}</b> em ${dmy(nx.date)}.</p>` : ''}
@@ -157,7 +183,7 @@ A.ivMoveDel = (el) => {
   const it = byId(el.dataset.id), m = it.moves.find((x) => x.id === el.dataset.m);
   confirmSheet('Apagar movimento?', `${KIND[m.kind][0]} ${money(m.v)} em ${dmy(m.date)}. O saldo será recalculado.`, 'Apagar', () => { it.moves = it.moves.filter((x) => x !== m); save(); setTimeout(() => detail(it)); });
 };
-/** Lançar: começa no último investimento usado */
+/** Lançar: começa no último investimento usado; dentro dá para trocar para "Só adicionar" */
 A.ivLaunch = () => {
   const l = I().items; if (!l.length) return itemSheet();
   const last = (it) => it.moves.reduce((a, m) => (m.date > a ? m.date : a), '');
@@ -167,9 +193,9 @@ A.ivLaunch = () => {
 A.ivMove = (el) => {
   const pick = !!el.dataset.pick, old = el.keep || {};
   const it = byId(el.dataset.id), k = el.dataset.k, first = firstDate(it), today = dateKey();
-  const T = { aporte: ['Guardar mais', 'Quanto guardou (R$)', 'Guardar'], resgate: ['Resgatar', 'Quanto resgatou, antes do IR (R$)', 'Resgatar'], ajuste: ['Atualizar saldo', 'Saldo que aparece no banco (R$)', 'Atualizar'] }[k];
-  sheet(pick ? 'Lançar' : T[0], `<form class="form">${pick ? `<div class="seg">${[['aporte', 'Guardei'], ['resgate', 'Resgatei']].map(([q, l]) => `<button type="button" class="${q === k ? 'on' : ''}" data-ivk="${q}">${l}</button>`).join('')}</div>
-    <label class="field"><span>Em qual investimento</span><select name="iv">${I().items.map((x) => opt(x.id, x.inst ? `${x.name} · ${x.inst}` : x.name, it.id)).join('')}${opt('novo', '+ Outro que ainda não está aqui', '')}</select></label>
+  const T = { aporte: ['Guardar mais', 'Valor investido (R$)', pick ? 'Lançar' : 'Guardar'], resgate: ['Resgatar', 'Quanto resgatou, antes do IR (R$)', 'Resgatar'], ajuste: ['Atualizar saldo', 'Saldo que aparece no banco (R$)', 'Atualizar'] }[k];
+  sheet(pick ? 'Poupança e investimentos' : T[0], `<form class="form">${pick ? `${modeSeg('lancar')}${whichField(it.id)}
+    <div class="seg">${[['aporte', 'Guardei'], ['resgate', 'Resgatei']].map(([q, l]) => `<button type="button" class="${q === k ? 'on' : ''}" data-ivk="${q}">${l}</button>`).join('')}</div>
     <p class="muted small">Saldo hoje ${money(position(it).gross)}</p>` : `<p class="muted small">${esc(it.name)} · saldo hoje ${money(position(it).gross)}</p>`}
     <label class="field"><span>${T[1]}</span><input name="v" inputmode="decimal" placeholder="0,00" value="${esc(old.v || '')}"></label>
     ${k === 'resgate' ? '<label class="toggle-line"><input type="checkbox" name="all"><span>Resgatar tudo</span></label>' : ''}
@@ -180,7 +206,7 @@ A.ivMove = (el) => {
     <button class="btn primary block">${T[2]}</button><small class="muted">Não muda suas receitas e despesas.</small></form>`, {
     onMount: (root) => {
       const f = root.querySelector('form').elements;
-      if (pick) { // trocar o investimento ou o tipo mantém o que já foi digitado
+      if (pick) { bindMode(root, 'lancar'); // trocar o investimento ou o tipo mantém o que já foi digitado
         const again = (id, kind) => A.ivMove({ dataset: { id, k: kind, pick: '1' }, keep: { v: f.v.value, date: f.date.value, note: f.note.value } });
         f.iv.addEventListener('change', () => (f.iv.value === 'novo' ? itemSheet() : again(f.iv.value, k)));
         root.querySelectorAll('[data-ivk]').forEach((b) => b.addEventListener('click', () => again(it.id, b.dataset.ivk)));

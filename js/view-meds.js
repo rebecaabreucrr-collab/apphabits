@@ -1,7 +1,7 @@
 // Remédios e suplementos: horários, várias doses no dia, registro e informações.
 import { state, save } from './store.js';
-import { esc, dateKey, addDays, fmtShort, fmtLong, uid, pad } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, empty, pageHead, opt, ring, confirmSheet, go, bar, leave } from './ui.js';
+import { esc, dateKey, addDays, fmtShort, uid, pad } from './utils.js';
+import { A, C, ui, sheet, rerender, toast, empty, pageHead, opt, ring, confirmSheet, bar, leave, fold } from './ui.js';
 import { COLORS } from './defaults.js';
 import { medPerDay, medTakes, medTaken, addMedTake, removeMedTake, removeMed } from './logic.js';
 
@@ -16,15 +16,13 @@ function medCard(m, k) {
   const slots = m.schedule.map((s) => { cum += Number(s.qty) || 0; return `<span class="slot ${taken >= cum ? 'on' : ''}">${s.time} · ${s.qty}</span>`; }).join('');
   const dots = Array.from({ length: Math.max(total, taken) }, (_, i) => `<i class="${i < taken ? 'on' : ''}"></i>`).join('');
   return `<section class="card med">
-    <div class="med-top"><span class="t-icon bg-soft-${m.color || 'violet'}">💊</span>
-      <div class="grow"><b>${esc(m.name)}</b><small>${taken}/${total} ${plural(total, m.unit)} hoje</small></div>
-      <a class="icon-btn sm" href="#/remedio?id=${m.id}" aria-label="Informações">i</a></div>
+    <div class="med-top"><a class="med-link grow" href="#/remedio?id=${m.id}"><span class="t-icon bg-soft-${m.color || 'violet'}">💊</span>
+      <span class="grow"><b>${esc(m.name)}</b><small>${taken}/${total} ${plural(total, m.unit)} hoje</small></span></a>
+      <button class="btn small ${taken >= total ? 'ghost' : 'primary'}" data-act="medTake" data-id="${m.id}" data-d="${k}">Registrar</button></div>
     <div class="med-dots">${dots}</div>
     <div class="slots">${slots}</div>
     ${takes.length ? `<ul class="takes">${takes.map((t, i) => `<li><span>Tomei ${t.q} ${plural(t.q, m.unit)} às <b>${t.t}</b></span>
       <button class="icon-btn sm" data-act="medUndo" data-id="${m.id}" data-i="${i}" data-d="${k}" aria-label="Remover">✕</button></li>`).join('')}</ul>` : ''}
-    <div class="row gap mt"><button class="btn primary grow" data-act="medTake" data-id="${m.id}" data-d="${k}">+1 ${m.unit} agora</button>
-      <button class="btn ghost" data-act="medTakeMore" data-id="${m.id}" data-d="${k}">Outra qtd.</button></div>
   </section>`;
 }
 
@@ -35,14 +33,13 @@ function renderMeds() {
   const total = act.reduce((a, m) => a + medPerDay(m), 0);
   const taken = act.reduce((a, m) => a + Math.min(medTaken(k, m.id), medPerDay(m)), 0);
   const inactive = state.meds.filter((m) => !m.active);
-  return `<header class="page-head top"><h1>Remédios</h1><div class="ph-right"><button class="link" data-act="medNew">+ Remédio</button></div></header>
-  <p class="sub">${fmtLong(k)}</p>
+  return `<header class="page-head top"><h1>Remédios</h1>${state.meds.length ? '<div class="ph-right"><button class="link" data-act="medNew">+ Remédio</button></div>' : ''}</header>
   ${act.length ? `<section class="card row gap">
     ${ring(total ? taken / total : 0, { size: 92, stroke: 10, label: `${taken}/${total}`, sub: 'doses' })}
     <div class="grow"><b>${taken >= total ? 'Tudo tomado hoje 💜' : `Falta${total - taken > 1 ? 'm' : ''} ${total - taken} dose${total - taken > 1 ? 's' : ''}`}</b>
     <small>Os horários também aparecem na rotina do dia.</small></div></section>` : ''}
   ${act.length ? act.map((m) => medCard(m, k)).join('') : empty('💊', 'Nenhum remédio', 'Cadastre remédios e suplementos com horário e quantidade.', '<button class="btn primary" data-act="medNew">+ Adicionar</button>')}
-  ${inactive.length ? `<section class="card"><h2>Pausados</h2><ul class="mini-list">${inactive.map((m) => `<li data-act="medEdit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b><small>toque para editar ou reativar</small></div></li>`).join('')}</ul></section>` : ''}`;
+  ${inactive.length ? fold('med-off', 'Pausados', `${inactive.length} remédio${inactive.length > 1 ? 's' : ''}`, `<ul class="mini-list">${inactive.map((m) => `<li data-act="medEdit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b><small>toque para editar ou reativar</small></div></li>`).join('')}</ul>`) : ''}`;
 }
 
 function renderMed(p) {
@@ -115,15 +112,16 @@ function medSheet(m) {
 A.medNew = () => medSheet();
 A.medEdit = (el) => medSheet(state.meds.find((x) => x.id === el.dataset.id));
 A.medTab = (el) => { ui.medTab = el.dataset.t; rerender(); };
-A.medTake = (el) => { addMedTake(el.dataset.d, el.dataset.id, 1); toast('Registrado 💊'); rerender(); };
 A.medUndo = (el) => { removeMedTake(el.dataset.d, el.dataset.id, Number(el.dataset.i)); rerender(); };
-A.medTakeMore = (el) => {
-  const m = state.meds.find((x) => x.id === el.dataset.id);
-  sheet(`Tomei ${m.name}`, `<form class="form">
-    <div class="row gap"><label class="field grow"><span>Quantidade (${m.unit})</span><input type="number" inputmode="numeric" name="q" min="1" value="1"></label>
+/** um botão só: já vem com a dose do próximo horário e a hora de agora, e dá para mudar */
+A.medTake = (el) => {
+  const m = state.meds.find((x) => x.id === el.dataset.id), k = el.dataset.d; let cum = 0; const taken = medTaken(k, m.id);
+  const next = m.schedule.find((s) => (cum += Number(s.qty) || 0) > taken); const q0 = next ? Math.min(Number(next.qty) || 1, cum - taken) : Number(m.schedule[0]?.qty) || 1;
+  sheet(m.name, `<form class="form">
+    <div class="row gap"><label class="field grow"><span>Quantidade (${m.unit})</span><input type="number" inputmode="numeric" name="q" min="1" value="${q0}"></label>
     <label class="field grow"><span>Horário</span><input type="time" name="t" value="${nowHM()}"></label></div>
     <button class="btn primary block">Registrar</button></form>`, {
-    onSubmit: (fd) => { addMedTake(el.dataset.d, m.id, Number(fd.get('q')) || 1, fd.get('t') || nowHM()); toast('Registrado 💊'); },
+    onSubmit: (fd) => { addMedTake(k, m.id, Number(fd.get('q')) || 1, fd.get('t') || nowHM()); toast('Registrado 💊'); },
   });
 };
 

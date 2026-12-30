@@ -1,9 +1,8 @@
 // Tela de Finanças: visão geral do mês (cartões e gráficos), movimentações, orçamento (limites) e leitor de fotos.
 import { state, save } from './store.js';
-import { esc, dateKey, uid, fmtShort } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, empty, opt, bar, confirmSheet, choiceSheet } from './ui.js';
-import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed, learn, canLearn, ruleKey, makeInstallments, updateInstallments, dropInstallments, addMonths } from './finance.js';
-import { goalProgress } from './view-goals.js';
+import { esc, dateKey, uid, fmtShort, MONTHS } from './utils.js';
+import { A, C, ui, sheet, rerender, toast, empty, opt, bar, pick, confirmSheet, choiceSheet } from './ui.js';
+import { F, money, parseMoney, cat, cats, entryMonth, isLate, ensureBills, monthSummary, monthLabel, shiftMonth, thisMonth, addEntries, isFixed, billOf, makeFixed, updateFixed, stopFixed, skipFixed, learn, canLearn, ruleKey, makeInstallments, updateInstallments, dropInstallments, addMonths, PERIODS, periodMonths, periodLabel, years } from './finance.js';
 import { tabInvest, investCard } from './view-invest.js';
 import { COLORS } from './defaults.js';
 import { emojiGrid } from './forms.js';
@@ -14,15 +13,10 @@ const TABS = { resumo: ['Visão geral', '🏠'], lanc: ['Movimentações', '💵
 /* ---------------- ler foto ou arquivo (grátis, no aparelho) ---------------- */
 const FILE_IN = '<input type="file" accept="application/pdf,.pdf,.csv,.ofx,.txt,text/plain,text/csv,image/*" hidden data-change="readFile">';
 function readerCard() {
-  const busy = ui.readBusy;
-  return `<section class="card ai-card"><div class="ai-head"><span class="t-icon">📄</span><div><b>Subir extrato ou foto</b>
-    <small>Extrato ou fatura do banco em PDF, OFX ou CSV, ou foto de cupom, boleto e Pix. O app lê aqui no aparelho e você confere antes de salvar.</small></div></div>
-    ${busy ? `<div class="read-prog"><small>${esc(busy.msg)}</small>${bar(busy.v)}</div>` : `<div class="row gap wrap ai-actions">
-      <label class="btn small primary grow">📄 Extrato${FILE_IN}</label>
-      <label class="btn small ghost grow">📷 Foto<input type="file" accept="image/*" hidden data-change="readFile"></label>
-    </div>`}
-    ${(() => { const n = NM(); return `<button class="names-rule" data-act="namesEdit"><span>${n.on ? `Extrato com nomes: conta só <b>${esc(n.me)}</b> · <b>${esc(n.partner)} e ${esc(n.me)}</b> = metade` : 'Regra de nomes no extrato: desligada'}</span><span class="link">Alterar</span></button>`; })()}
-    </section>`;
+  const busy = ui.readBusy, n = NM();
+  return `<section class="card ai-card">${busy ? `<div class="read-prog"><small>${esc(busy.msg)}</small>${bar(busy.v)}</div>`
+    : `<label class="fx-up"><span class="t-icon bg-soft-violet">📄</span><span class="grow"><b>Subir extrato, fatura ou foto</b><small>PDF, OFX, CSV ou imagem. Você confere antes de salvar.</small></span><span class="t-go">›</span>${FILE_IN}</label>`}
+    <button class="names-rule" data-act="namesEdit"><span>${n.on ? `Extrato com nomes: conta só <b>${esc(n.me)}</b> · <b>${esc(n.partner)} e ${esc(n.me)}</b> = metade` : 'Regra de nomes no extrato: desligada'}</span><span class="link">Alterar</span></button></section>`;
 }
 const NM = () => (F().names ||= { on: true, me: 'Rebeca', partner: 'Edy' });
 A.namesEdit = () => {
@@ -176,7 +170,7 @@ function reviewSheet(list, text = '') {
       save();
       // mostra o mês do que acabou de entrar
       const count = {}; for (const e of saved) count[entryMonth(e)] = (count[entryMonth(e)] || 0) + 1;
-      if (saved.length && !count[ui.finMonth || thisMonth()]) ui.finMonth = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
+      if (saved.length && !count[ui.finMonth || thisMonth()]) { ui.finMonth = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0]; ui.finPer = ''; }
       ui.finTab = 'lanc';
       toast(`${saved.length} lançamento${saved.length > 1 ? 's' : ''} salvo${saved.length > 1 ? 's' : ''}${more ? ` e mais ${more} parcela${more > 1 ? 's' : ''} nos outros meses` : ''} 💜`);
       checkLimits(saved);
@@ -296,41 +290,61 @@ function row(e, { pay = false, date = false } = {}) {
 }
 
 /* ---------------- visão geral ---------------- */
-const MAX_SLICES = 6;
-/** cada categoria tem sua cor (pela posição na lista); se duas do mês caírem na mesma, a segunda pega a próxima livre */
-function slices(byCat) {
-  const all = cats('despesa');
-  const list = all.map((c, i) => ({ c, v: byCat[c.id] || 0, pref: i % MAX_SLICES })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
-  const top = list.length > MAX_SLICES ? list.slice(0, MAX_SLICES - 1) : list;
-  const used = new Set();
-  for (const x of [...top].sort((a, b) => all.indexOf(a.c) - all.indexOf(b.c))) {
-    let n = x.pref; while (used.has(n)) n = (n + 1) % MAX_SLICES;
-    used.add(n); x.color = `var(--fx-${n + 1})`;
+/** período escolhido: um mês (ui.finMonth) ou um pedaço do ano (ui.finPer) */
+const month = () => ui.finMonth || thisMonth();
+const per = () => ui.finPer || month().slice(5);
+const months = () => periodMonths(month().slice(0, 4), per());
+const COLORS_N = 6;
+/** cada categoria tem sempre a mesma cor (pela posição na lista): 6 fortes, depois 6 claras */
+const sliceColor = (c) => { const i = cats('despesa').indexOf(c); return i < 0 || i >= COLORS_N * 2 ? 'var(--fx-rest)' : i < COLORS_N ? `var(--fx-${i + 1})` : `color-mix(in srgb, var(--fx-${i - COLORS_N + 1}) 52%, var(--surface))`; };
+/** todas as despesas do período: juntas por categoria ou uma a uma (as de mesmo nome somam) */
+function slices(es, each) {
+  const m = new Map();
+  for (const e of es) {
+    if (e.kind !== 'despesa') continue;
+    const c = cat(e.cat), k = each ? `${c.id}|${e.desc.trim().toLowerCase()}` : c.id;
+    const x = m.get(k) || { key: k, name: each ? e.desc : c.name, icon: c.icon, color: sliceColor(c), v: 0, list: [], limit: each ? 0 : c.limit };
+    x.v += e.amount; x.list.push(e); m.set(k, x);
   }
-  const out = top.map((x) => ({ name: x.c.name, icon: x.c.icon, v: x.v, color: x.color, over: x.c.limit && x.v > x.c.limit }));
-  if (list.length > top.length) { const rest = list.slice(top.length); out.push({ name: `Outras (${rest.length})`, icon: '📦', v: rest.reduce((a, x) => a + x.v, 0), color: 'var(--fx-rest)' }); }
-  return out;
+  return [...m.values()].sort((a, b) => b.v - a.v);
 }
-function donut(list, total) {
-  const r = 46, len = 2 * Math.PI * r, gap = list.length > 1 ? 2.5 : 0; let at = 0;
+function donut(list, total, hot) {
+  const r = 46, len = 2 * Math.PI * r, gap = list.length > 1 ? Math.min(2, (len / list.length) * 0.3) : 0; let at = 0;
   const arcs = list.map((x, i) => {
-    const L = (x.v / total) * len; const seg = `<circle cx="60" cy="60" r="${r}" data-slice="${i}" style="stroke:${x.color}" stroke-dasharray="${Math.max(0.8, L - gap)} ${len}" stroke-dashoffset="${-at}"/>`;
+    const L = (x.v / total) * len; const seg = `<circle cx="60" cy="60" r="${r}" class="${i === hot ? 'hot' : ''}" data-act="finSlice" data-k="${esc(x.key)}" data-slice="${i}" style="stroke:${x.color}" stroke-dasharray="${Math.max(0.5, L - gap)} ${len}" stroke-dashoffset="${-at}"/>`;
     at += L; return seg;
   }).join('');
-  return `<div class="fx-donut"><svg viewBox="0 0 120 120" role="img" aria-label="Despesas por categoria"><g transform="rotate(-90 60 60)">${arcs}</g></svg>
-    <div class="fx-donut-mid" data-total="${esc(money(total))}"><small>Total</small><b>${money(total)}</b></div></div>`;
+  const h = list[hot];
+  return `<div class="fx-donut"><svg viewBox="0 0 120 120" role="img" aria-label="Todas as despesas do período"><g transform="rotate(-90 60 60)">${arcs}</g></svg>
+    <div class="fx-donut-mid" data-total="${esc(money(total))}"><small>${h ? esc(h.name) : 'Total'}</small><b>${money(h ? h.v : total)}</b></div></div>`;
 }
+const SHOW = 12;
+function whereCard(s) {
+  const each = ui.finEach === 'sim', list = slices(s.entries, each), hot = list.findIndex((x) => x.key === ui.finOpen);
+  const li = (x, i) => { const open = i === hot, p = (x.v / s.despesas) * 100; return `<li class="${open ? 'hot open' : ''}" data-slice="${i}" data-name="${esc(x.name)}" data-v="${esc(money(x.v))}"><button data-act="finSlice" data-k="${esc(x.key)}" aria-expanded="${open}">
+    <i style="background:${x.color}"></i><span class="fx-cat">${x.icon} ${esc(x.name)}${each && x.list.length > 1 ? ` <small>${x.list.length}×</small>` : ''}</span><small>${p < 1 ? '<1' : Math.round(p)}%</small><b class="${x.limit && months().length === 1 && x.v > x.limit ? 'late-txt' : ''}">${money(x.v)}</b><span class="t-go">›</span></button>
+    ${open ? `<ul class="fin-list">${[...x.list].sort((a, b) => b.date.localeCompare(a.date)).map((e) => row(e, { date: true })).join('')}</ul>` : ''}</li>`; };
+  const all = ui.finAll || hot >= SHOW || list.length <= SHOW + 2;
+  return `<section class="card fx-card fx-where"><div class="card-head"><h2>Para onde foi o dinheiro</h2>${list.length ? `<select class="mini-select" data-change="finEach" aria-label="Como mostrar">${opt('nao', 'Por categoria', ui.finEach)}${opt('sim', 'Cada despesa', ui.finEach)}</select>` : ''}</div>
+    ${list.length ? `<div class="fx-split">${donut(list, s.despesas, hot)}<ul class="fx-slices">${list.slice(0, all ? undefined : SHOW).map(li).join('')}</ul></div>
+      ${all ? '' : `<button class="link fx-more" data-act="finAll">Ver todas as ${list.length}</button>`}<small class="muted">Todas as despesas estão no gráfico. Toque numa para ver os lançamentos.</small>` : '<p class="muted small">Nenhuma despesa neste período ainda.</p>'}</section>`;
+}
+A.finSlice = (el) => { ui.finOpen = ui.finOpen === el.dataset.k ? '' : el.dataset.k; rerender(); };
+A.finAll = () => { ui.finAll = true; rerender(); };
+C.finEach = (el) => { ui.finEach = el.value; ui.finOpen = ''; ui.finAll = false; rerender(); };
 const short = (m) => monthLabel(m).slice(0, 3);
 const barsText = (x) => `<b>${monthLabel(x.m)}</b><span>Entrou ${money(x.receitas)}</span><span>Saiu ${money(x.despesas)}</span>`;
-function sixMonths(m) {
-  const list = Array.from({ length: 6 }, (_, i) => shiftMonth(m, i - 5)).map((x) => ({ m: x, ...monthSummary(x) }));
+function barsCard() {
+  const ms = months(), one = ms.length === 1, sel = one ? ms[0] : '';
+  const list = (one ? Array.from({ length: 6 }, (_, i) => shiftMonth(ms[0], i - 5)) : ms).map((x) => ({ m: x, ...monthSummary(x) }));
   const max = Math.max(1, ...list.flatMap((x) => [x.receitas, x.despesas]));
   const h = (v) => (v ? Math.max(2, (v / max) * 100) : 0);
-  return `<section class="card fx-card"><div class="card-head"><h2>Últimos 6 meses</h2></div>
-    <div class="fx-bars">${list.map((x) => `<button class="${x.m === m ? 'on' : ''}" data-act="finGo" data-m="${x.m}" data-bars="${esc(barsText(x))}" aria-label="${esc(`${monthLabel(x.m)}: entrou ${money(x.receitas)}, saiu ${money(x.despesas)}`)}">
+  const tip = one ? list[5] : [...list].reverse().find((x) => x.entries.length) || list[0];
+  return `<section class="card fx-card"><div class="card-head"><h2>${one ? 'Últimos 6 meses' : 'Mês a mês'}</h2></div>
+    <div class="fx-bars" style="grid-template-columns:repeat(${list.length},1fr)">${list.map((x) => `<button class="${x.m === sel ? 'on' : ''}" data-act="finGo" data-m="${x.m}" data-bars="${esc(barsText(x))}" aria-label="${esc(`${monthLabel(x.m)}: entrou ${money(x.receitas)}, saiu ${money(x.despesas)}`)}">
       <span class="fx-pair"><i class="in" style="height:${h(x.receitas)}%"></i><i class="out" style="height:${h(x.despesas)}%"></i></span><small>${short(x.m)}</small></button>`).join('')}</div>
     <div class="fx-legend"><span><i class="in"></i>Entrou</span><span><i class="out"></i>Saiu</span></div>
-    <p class="fx-tip" aria-live="polite">${barsText(list[5])}</p></section>`;
+    <p class="fx-tip" aria-live="polite">${barsText(tip)}</p></section>`;
 }
 // passar o mouse ou tocar: mostra os valores da fatia / do mês
 document.addEventListener('pointerover', (e) => {
@@ -338,9 +352,8 @@ document.addEventListener('pointerover', (e) => {
   const mon = t.closest('[data-bars]'); if (mon) { mon.closest('.card').querySelector('.fx-tip').innerHTML = mon.dataset.bars; return; }
   const box = document.querySelector('.fx-where:has(.fx-donut)'); if (!box) return;
   const sl = t.closest('[data-slice]'); const mid = box.querySelector('.fx-donut-mid');
-  const li = sl && box.querySelector(`li[data-slice="${sl.dataset.slice}"]`);
-  box.classList.toggle('has-hot', !!li);
-  box.querySelectorAll('[data-slice]').forEach((x) => x.classList.toggle('hot', !!li && x.dataset.slice === sl.dataset.slice));
+  const li = sl && !sl.closest('.fin-list') ? box.querySelector(`li[data-slice="${sl.dataset.slice}"]`) : box.querySelector('li.open');
+  box.querySelectorAll('[data-slice]').forEach((x) => x.classList.toggle('hot', !!li && x.dataset.slice === li.dataset.slice));
   mid.querySelector('small').textContent = li ? li.dataset.name : 'Total'; mid.querySelector('b').textContent = li ? li.dataset.v : mid.dataset.total;
 });
 
@@ -349,48 +362,35 @@ function savingsText(s) {
   const p = Math.round((s.saldo / s.receitas) * 100);
   return [`${p}%`, p >= 20 ? 'Excelente! Você está guardando bem' : p >= 10 ? 'Bom caminho, continue assim' : p >= 0 ? 'Dá para guardar um pouco mais' : 'Saiu mais do que entrou'];
 }
-function moneyGoals() {
-  const list = (state.goals || []).filter((g) => g.kind === 'economia' && !g.done).slice(0, 3);
-  return `<section class="card fx-card"><div class="card-head"><h2>Minhas metas</h2><button class="link" data-act="goalNew" data-kind="economia">+ Meta</button></div>
-    ${list.length ? list.map((g) => { const p = goalProgress(g); return `<div class="fx-goal" data-act="goalOpen" data-id="${g.id}" role="button" tabindex="0"><b>${esc(g.title)}</b>
-      <div class="row between"><b class="fx-now">${money(p.cur)}</b><small>${money(p.target)}</small></div>${bar(p.pct)}
-      <small>${p.pct >= 1 ? 'Meta alcançada!' : `${(Math.floor(p.pct * 1000) / 10).toLocaleString('pt-BR')}% do caminho · faltam ${money(p.target - p.cur)}`}</small></div>`; }).join('')
-      : '<p class="muted small">Quer juntar dinheiro para alguma coisa? Crie uma meta e acompanhe aqui quanto falta.</p>'}</section>`;
-}
 function tabResumo(m) {
-  const s = monthSummary(m);
-  const tl = Number(F().totalLimit) || 0;
-  const list = slices(s.byCat);
+  const ms = months(), one = ms.length === 1, s = monthSummary(ms);
+  const tl = one ? Number(F().totalLimit) || 0 : 0;
   const [idx, idxText] = savingsText(s);
   const today = dateKey();
   const late = F().entries.filter((e) => isLate(e, today) && e.kind === 'despesa').length;
   // primeiro o que já aconteceu; os vencimentos futuros ficam em Movimentações
   const last = s.entries.filter((e) => e.status !== 'pendente').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const year = m.slice(0, 4);
-  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).map((mm) => ({ mm, ...monthSummary(mm) })).filter((x) => x.entries.length);
+  const yearList = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).map((mm) => ({ mm, ...monthSummary(mm) })).filter((x) => x.entries.length);
   return `
   <div class="fx-stats">
-    <div class="fx-stat green"><small>⬇︎ Entrou no mês</small><b>${money(s.receitas)}</b>${s.aReceber ? `<em>${money(s.aReceber)} a receber</em>` : ''}</div>
-    <div class="fx-stat pink"><small>⬆︎ Saiu no mês</small><b>${money(s.despesas)}</b>${s.aPagar ? `<em>${money(s.aPagar)} a pagar</em>` : ''}</div>
+    <div class="fx-stat green"><small>⬇︎ Entrou</small><b>${money(s.receitas)}</b>${s.aReceber ? `<em>${money(s.aReceber)} a receber</em>` : ''}</div>
+    <div class="fx-stat pink"><small>⬆︎ Saiu</small><b>${money(s.despesas)}</b>${s.aPagar ? `<em>${money(s.aPagar)} a pagar</em>` : ''}</div>
     <div class="fx-stat blue"><small>👛 ${s.saldo < 0 ? 'Faltou' : 'Sobrou'}</small><b>${money(s.saldo)}</b></div>
     <div class="fx-stat yellow"><small>🐷 Índice de poupança</small><b>${idx}</b><em>${idxText}</em></div>
   </div>
-  ${s.aPagar || late ? `<button class="card fx-due" data-act="finFilter" data-f="apagar"><span class="t-icon bg-soft-pink">🔔</span><span class="grow"><b>${s.aPagar ? `${money(s.aPagar)} a pagar neste mês` : 'Despesas vencidas'}</b>${late ? `<small class="late-txt">${late} vencida${late > 1 ? 's' : ''}</small>` : '<small>Toque para ver e marcar como paga</small>'}</span><span class="t-go">›</span></button>` : ''}
-  <label class="card fx-due fx-up"><span class="t-icon bg-soft-violet">📄</span><span class="grow"><b>Subir extrato do banco</b><small>PDF, OFX, CSV ou foto. Você confere e muda do seu jeito.</small></span><span class="t-go">›</span>${FILE_IN}</label>
+  ${s.aPagar || late ? `<button class="card fx-due" data-act="finFilter" data-f="apagar"><span class="t-icon bg-soft-pink">🔔</span><span class="grow"><b>${s.aPagar ? `${money(s.aPagar)} a pagar ${one ? 'neste mês' : 'no período'}` : 'Despesas vencidas'}</b>${late ? `<small class="late-txt">${late} vencida${late > 1 ? 's' : ''}</small>` : '<small>Toque para ver e marcar como paga</small>'}</span><span class="t-go">›</span></button>` : ''}
   ${investCard()}
   <div class="fx-grid">
-    <section class="card fx-card fx-where"><div class="card-head"><h2>Para onde foi o dinheiro</h2></div>
-      ${list.length ? `<div class="fx-split">${donut(list, s.despesas)}<ul>${list.map((x, i) => `<li data-slice="${i}" data-name="${esc(x.name)}" data-v="${esc(money(x.v))}"><i style="background:${x.color}"></i><span class="fx-cat">${x.icon} ${esc(x.name)}</span><b class="${x.over ? 'late-txt' : ''}">${money(x.v)}</b></li>`).join('')}</ul></div>`
-        : '<p class="muted small">Nenhuma despesa neste mês ainda.</p>'}</section>
-    ${sixMonths(m)}
-    <div class="fx-col">${moneyGoals()}
-      ${tl ? `<section class="card fx-card"><div class="card-head"><h2>Limite do mês</h2><small>${money(s.despesas)} de ${money(tl)}</small></div>
-        ${bar(s.despesas / tl, s.despesas > tl ? 'over' : '')}<small class="${s.despesas > tl ? 'late-txt' : 'muted'}">${s.despesas > tl ? `Passou ${money(s.despesas - tl)} do limite` : `Ainda pode gastar ${money(tl - s.despesas)}`}</small></section>` : ''}</div>
+    ${whereCard(s)}
+    <div class="fx-col">${barsCard()}
+    ${tl ? `<section class="card fx-card"><div class="card-head"><h2>Limite do mês</h2><small>${money(s.despesas)} de ${money(tl)}</small></div>
+        ${bar(s.despesas / tl, s.despesas > tl ? 'over' : '')}<small class="${s.despesas > tl ? 'late-txt' : 'muted'}">${s.despesas > tl ? `Passou ${money(s.despesas - tl)} do limite` : `Ainda pode gastar ${money(tl - s.despesas)}`}</small></section>` : ''}
     <section class="card fx-card"><div class="card-head"><h2>Últimas movimentações</h2><button class="link" data-act="finTab" data-t="lanc">Ver todas</button></div>
-      ${last.length ? `<ul class="fin-list">${last.map((e) => row(e, { date: true })).join('')}</ul>` : '<p class="muted small">Nada lançado neste mês ainda.</p>'}</section>
+      ${last.length ? `<ul class="fin-list">${last.map((e) => row(e, { date: true })).join('')}</ul>` : '<p class="muted small">Nada lançado neste período ainda.</p>'}</section></div>
   </div>
-  ${months.length ? `<details class="card fx-year"><summary>${year} mês a mês</summary><table class="fin-table"><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Sobrou</th></tr></thead>
-    <tbody>${months.map((x) => `<tr class="${x.mm === m ? 'cur' : ''}"><td>${short(x.mm)}</td><td>${money(x.receitas)}</td><td>${money(x.despesas)}</td><td class="${x.saldo < 0 ? 'late-txt' : ''}">${money(x.saldo)}</td></tr>`).join('')}</tbody></table></details>` : ''}`;
+  ${yearList.length ? `<details class="card fx-year" data-fold="fx-year" ${ui.folds?.['fx-year'] ? 'open' : ''}><summary>${year} mês a mês</summary><table class="fin-table"><thead><tr><th>Mês</th><th>Entrou</th><th>Saiu</th><th>Sobrou</th></tr></thead>
+    <tbody>${yearList.map((x) => `<tr class="${x.mm === m ? 'cur' : ''}"><td>${short(x.mm)}</td><td>${money(x.receitas)}</td><td>${money(x.despesas)}</td><td class="${x.saldo < 0 ? 'late-txt' : ''}">${money(x.saldo)}</td></tr>`).join('')}</tbody></table></details>` : ''}`;
 }
 
 /* ---------------- movimentações ---------------- */
@@ -401,7 +401,8 @@ function tabLanc(m) {
   const q = (ui.finSearch || '').toLowerCase();
   const cf = ui.finCat || '';
   // "A pagar" traz também o que venceu em meses anteriores
-  let es = F().entries.filter((e) => (f === 'apagar' ? entryMonth(e) <= m : entryMonth(e) === m)).filter(FILTERS[f][1]);
+  const ms = months(), until = ms.at(-1);
+  let es = F().entries.filter((e) => (f === 'apagar' ? entryMonth(e) <= until : ms.includes(entryMonth(e)))).filter(FILTERS[f][1]);
   if (cf) es = es.filter((e) => e.cat === cf);
   if (q) es = es.filter((e) => `${e.desc} ${cat(e.cat).name} ${e.note || ''}`.toLowerCase().includes(q));
   const day = (e) => (e.status === 'pendente' ? e.due || e.date : e.date);
@@ -409,15 +410,13 @@ function tabLanc(m) {
   for (const e of es.sort((a, b) => day(b).localeCompare(day(a)) * (f === 'apagar' ? -1 : 1))) (byDay[day(e)] ||= []).push(e);
   const total = es.reduce((a, e) => a + (e.kind === 'receita' ? 1 : -1) * e.amount, 0);
   const paused = f === 'fixas' ? F().bills.filter((b) => !b.active) : [];
-  return `<div class="row gap"><button class="btn small primary grow" data-act="finNew" data-k="despesa">➖ Despesa</button><button class="btn small ghost grow" data-act="finNew" data-k="receita">➕ Receita</button></div>
-  ${readerCard()}
-  <div class="chips scroll fx-chips">${Object.entries(FILTERS).map(([k, [l]]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="finFilter" data-f="${k}">${l}</button>`).join('')}</div>
-  <div class="row gap fin-filters"><input class="grow search" placeholder="Buscar…" value="${esc(ui.finSearch || '')}" data-change="finSearch">
-    <select class="mini-select" data-change="finCat">${opt('', 'Todas as categorias', cf)}${catOptions(cf)}</select></div>
+  return `${readerCard()}
+  <div class="pick-row">${pick('Mostrar', 'finFilter', Object.entries(FILTERS).map(([k, [l]]) => [k, l]), f)}<label class="pick-box"><span>Categoria</span><select data-change="finCat" aria-label="Categoria">${opt('', 'Todas', cf)}${catOptions(cf)}</select></label></div>
+  <input class="search fx-search" placeholder="Buscar…" value="${esc(ui.finSearch || '')}" data-change="finSearch">
   ${es.length ? `<p class="small muted fx-sum">${es.length} ${es.length > 1 ? 'movimentações' : 'movimentação'} · <b>${money(total)}</b></p>` : ''}
   ${Object.keys(byDay).length ? Object.entries(byDay).map(([d, list]) => `<section class="card fin-day"><div class="card-head"><h2>${fmtShort(d)}</h2>
     <small>${money(list.reduce((a, e) => a + (e.kind === 'receita' ? 1 : -1) * e.amount, 0))}</small></div><ul class="fin-list">${list.map((e) => row(e, { pay: true })).join('')}</ul></section>`).join('')
-    : empty('👛', f === 'apagar' ? 'Nada a pagar' : 'Nenhuma movimentação', f === 'apagar' ? 'Tudo em dia por aqui.' : 'Use os botões acima para lançar.')}
+    : empty('👛', f === 'apagar' ? 'Nada a pagar' : 'Nenhuma movimentação', f === 'apagar' ? 'Tudo em dia por aqui.' : 'Toque em "+ Lançar" ou suba um extrato.')}
   ${paused.length ? `<section class="card"><div class="card-head"><h2>Fixas pausadas</h2></div><ul class="fin-list">${paused.map((b) => { const c = cat(b.cat); return `<li class="fin-row is-paused" data-act="finBill" data-id="${b.id}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span>
     <div class="grow"><b>${esc(b.desc)}</b><small>todo dia ${b.day} · toque para reativar ou excluir</small></div><div class="fin-amt"><b>${money(b.amount)}</b></div></li>`; }).join('')}</ul></section>` : ''}`;
 }
@@ -437,6 +436,7 @@ function tabOrc(m) {
     <ul class="mini-list">${cats('receita').map((c) => `<li data-act="finCat" data-id="${c.id}"><span class="t-icon bg-soft-${c.color}">${c.icon}</span><div class="grow"><b>${esc(c.name)}</b></div><span class="t-go">›</span></li>`).join('')}</ul></section>`;
 }
 
+const MONTHS_OPT = MONTHS.map((n, i) => [String(i + 1).padStart(2, '0'), n[0].toUpperCase() + n.slice(1)]);
 function renderFinance() {
   const m = ui.finMonth || thisMonth();
   ensureBills(m); ensureBills(thisMonth()); ensureBills(shiftMonth(thisMonth(), 1));
@@ -446,19 +446,48 @@ function renderFinance() {
     <nav class="fx-nav" aria-label="Finanças">${Object.entries(TABS).map(([k, [l, ic]]) => `<button class="${k === tab ? 'on' : ''}" data-act="finTab" data-t="${k}" ${k === tab ? 'aria-current="page"' : ''}><span>${ic}</span> ${l}</button>`).join('')}</nav>
     ${tab === 'poup' ? '' : '<button class="btn small primary fx-new" data-act="finNew" data-k="despesa">+ Lançar</button>'}</aside>
   <div class="fx-main"><header class="fx-head"><h2>${tab === 'poup' ? 'Poupança e investimentos' : TABS[tab][0]}</h2>
-    ${tab === 'poup' ? '' : `<div class="fx-month"><button class="icon-btn" data-act="finMonth" data-n="-1" aria-label="Mês anterior">‹</button><b>${monthLabel(m)}</b>
-    <button class="icon-btn" data-act="finMonth" data-n="1" aria-label="Próximo mês">›</button></div>`}</header>
+    ${tab === 'poup' ? '' : `<div class="pick-row fx-when">${pick('Ano', 'finYear', years().map((y) => [y, y]), m.slice(0, 4))}${pick('Período', 'finPer', [...(tab === 'orc' ? [] : PERIODS), ...MONTHS_OPT], tab === 'orc' ? m.slice(5) : per())}
+      ${tab === 'resumo' ? '<button class="pick-box" data-act="finFiles"><span>Importar e</span><b>Exportar</b></button>' : ''}</div>`}</header>
   ${body}</div></div>`;
 }
 
 A.finTab = (el) => { ui.finTab = el.dataset.t; ui.finFilter = 'todos'; rerender(); window.scrollTo(0, 0); };
-A.finMonth = (el) => { ui.finMonth = shiftMonth(ui.finMonth || thisMonth(), Number(el.dataset.n)); rerender(); };
+C.finYear = (el) => { ui.finMonth = `${el.value}-${month().slice(5)}`; ui.finOpen = ''; rerender(); };
+C.finPer = (el) => { if (/^\d/.test(el.value)) { ui.finMonth = `${month().slice(0, 4)}-${el.value}`; ui.finPer = ''; } else ui.finPer = el.value; ui.finOpen = ''; rerender(); };
+C.finFilter = (el) => { ui.finFilter = el.value; rerender(); };
 A.finFilter = (el) => { const jump = ui.finTab !== 'lanc'; ui.finFilter = el.dataset.f; ui.finTab = 'lanc'; if (jump) { ui.finSearch = ''; ui.finCat = ''; } rerender(); if (jump) window.scrollTo(0, 0); };
-A.finGo = (el) => { ui.finMonth = el.dataset.m; rerender(); };
+A.finGo = (el) => { ui.finMonth = el.dataset.m; ui.finPer = ''; rerender(); };
 C.finSearch = (el) => { ui.finSearch = el.value; rerender(); };
 C.finCat = (el) => { ui.finCat = el.value; rerender(); };
 C.finTotalLimit = (el) => { F().totalLimit = parseMoney(el.value); save(); toast(F().totalLimit ? `Limite do mês: ${money(F().totalLimit)}` : 'Sem limite total'); rerender(); };
 C.finCatLimit = (el) => { const c = cat(el.dataset.id); c.limit = parseMoney(el.value); save(); toast(c.limit ? `Limite de ${c.name}: ${money(c.limit)}` : `${c.name} sem limite`); rerender(); };
+
+/* ---------------- importar e exportar ---------------- */
+A.finFiles = () => {
+  const y = month().slice(0, 4), sel = { y, p: per() };
+  sheet('Importar e exportar', `<div class="fx-files"><h4>Exportar</h4>
+    <div class="pick-row">${pick('Ano', '_', years().map((v) => [v, v]), y, 'id="ex-y"')}${pick('Período', '_', [...PERIODS, ...MONTHS_OPT], sel.p, 'id="ex-p"')}</div>
+    <button class="menu-item" id="ex-pdf"><span class="t-icon bg-soft-pink">📄</span><span class="grow"><b>Análise em PDF</b><small>Resumo, gráficos, categorias e todas as movimentações</small></span><span class="t-go">›</span></button>
+    <button class="menu-item" id="ex-csv"><span class="t-icon bg-soft-emerald">📊</span><span class="grow"><b>Planilha</b><small>Abre no Excel e pode voltar para o app</small></span><span class="t-go">›</span></button>
+    <h4>Importar</h4>
+    <label class="menu-item"><span class="t-icon bg-soft-violet">⬆︎</span><span class="grow"><b>Planilha</b><small>A que você exportou aqui, ou uma com as colunas Data, Descrição, Categoria, Tipo e Valor (.csv)</small></span><span class="t-go">›</span><input type="file" accept=".csv,text/csv" hidden data-change="finSheet"></label>
+    <small class="muted">Extrato do banco fica em Movimentações.</small></div>`, {
+    onMount: (r) => {
+      const run = (kind) => async () => { const X = await import('./finance-export.js'); const a = [r.querySelector('#ex-y').value, r.querySelector('#ex-p').value]; try { await (kind === 'pdf' ? X.exportPDF(...a) : X.exportSheet(...a)); } catch (e) { console.error(e); toast('Não consegui criar o arquivo'); } };
+      r.querySelector('#ex-pdf').addEventListener('click', run('pdf')); r.querySelector('#ex-csv').addEventListener('click', run('csv'));
+    },
+  });
+};
+C.finSheet = async (el) => {
+  const f = el.files?.[0]; if (!f) return;
+  const { readSheet, importSheet } = await import('./finance-export.js');
+  const buf = await f.arrayBuffer(); let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1252').decode(buf); }
+  const got = readSheet(text);
+  if (!got) return toast('Essa planilha não tem as colunas esperadas. Extrato do banco é em Movimentações');
+  const extra = `${got.same ? ` ${got.same} já ${got.same > 1 ? 'estavam' : 'estava'} aqui e não ${got.same > 1 ? 'repetem' : 'repete'}.` : ''}${got.bad ? ` ${got.bad} linha${got.bad > 1 ? 's' : ''} sem data ou valor ${got.bad > 1 ? 'ficam' : 'fica'} de fora.` : ''}`;
+  if (!got.news.length) return toast(`Nada novo.${extra}`);
+  confirmSheet('Importar planilha?', `${got.news.length} lançamento${got.news.length > 1 ? 's novos entram' : ' novo entra'} nas suas finanças.${extra}`, 'Importar', () => { const n = importSheet(got.news); toast(`${n} lançamento${n > 1 ? 's importados' : ' importado'} 💜`); }, false);
+};
 
 /* ---------------- categorias ---------------- */
 A.finCat = (el) => {

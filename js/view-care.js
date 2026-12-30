@@ -2,7 +2,7 @@
 import { S, dragHandle, trashBtn } from './drag.js';
 import { state, save } from './store.js';
 import { esc, dateKey, fmtLong, fmtRel, fmtShort, WD_FULL, weekday, uid, diffDays, addDays } from './utils.js';
-import { A, C, ui, check, sheet, closeSheet, go, rerender, toast, empty, pageHead, bar, opt, confirmSheet } from './ui.js';
+import { A, C, ui, check, sheet, closeSheet, go, rerender, toast, empty, pageHead, bar, opt, fold, pick, confirmSheet } from './ui.js';
 import { workoutFor, workoutLog, plannedWorkoutId, markTypeDone, hairDay, ensureHairLog, washOn, postponeWash, nextWashes, hairStepsFor, setHairStart, nextScheduled, asList, skinActive,
   reconstructionsInMonth, skinLog, peekSkin, productUsage, product, productName, tasksFor, isDone } from './logic.js';
 import { MASKS, CATEGORIES, SKIN_EMOJIS, guessSkinIcon } from './defaults.js';
@@ -17,12 +17,10 @@ function renderWorkoutDay(p) {
   const log = state.workoutLog[k] || { ex: {}, loads: {} };
   const planned = state.workouts.list.find((x) => x.id === plannedWorkoutId(k)) || null;
   const swapped = log.wid !== undefined && log.wid !== (planned?.id ?? null);
-  const swapBox = `<div class="wo-swap">${swapped ? `<small>Trocado só neste dia · no plano: <b>${esc(planned?.name || 'Descanso')}</b></small>` : '<small>Do plano da semana</small>'}
-    <div class="row gap"><button class="btn small" data-act="woSwapOpen" data-d="${k}">🔄 Trocar treino</button>
-    ${swapped ? `<button class="btn small ghost" data-act="woBack" data-d="${k}">Voltar ao plano</button>` : ''}</div></div>`;
+  const swapBox = `<button class="card fx-due" data-act="woSwapOpen" data-d="${k}"><span class="t-icon bg-soft-violet">🔄</span><span class="grow"><b>Trocar treino</b><small>${swapped ? `trocado só neste dia · no plano: ${esc(planned?.name || 'Descanso')}` : 'só neste dia, sem mudar o plano'}</small></span><span class="t-go">›</span></button>`;
   if (!w) return `${pageHead('Treino', '#/hoje')}<p class="sub">${fmtLong(k)}</p>
     ${empty('😴', 'Dia de descanso', swapped ? 'Você trocou o treino deste dia por descanso.' : 'Não há treino no plano para este dia.')}
-    <div class="card">${swapBox}</div>`;
+    ${swapBox}`;
   const done = w.exercises.filter((e) => log.ex[e.id]).length;
   const allDone = tasksFor(k).filter((t) => t.type === 'treino').some((t) => isDone(t, k));
   return `${pageHead('Treino', '#/hoje', `<a class="link" href="#/treino-edit?id=${w.id}">Editar</a>`)}
@@ -31,13 +29,13 @@ function renderWorkoutDay(p) {
     <small>Treino de hoje</small><h2>${esc(w.name)}</h2>
     <span>${done}/${w.exercises.length} exercícios</span>${bar(done / (w.exercises.length || 1), 'light')}
   </section>
-  <div class="card">${swapBox}</div>
   <ul class="list">${w.exercises.map((e, i) => `<li class="ex ${log.ex[e.id] ? 'done' : ''}">
       ${check(!!log.ex[e.id], 'exToggle', `data-d="${k}" data-e="${e.id}"`, e.name)}
       <div class="grow"><b>${i + 1}. ${esc(e.name)}</b><small>${e.sets} × ${esc(e.reps)}${e.notes ? ' · ' + esc(e.notes) : ''}</small></div>
       <label class="load"><span>carga</span><input inputmode="decimal" placeholder="kg" value="${esc(log.loads[e.id] ?? e.load ?? '')}" data-change="exLoad" data-d="${k}" data-w="${w.id}" data-e="${e.id}"></label>
     </li>`).join('')}</ul>
-  <button class="btn ${allDone ? 'ghost' : 'success'} block" data-act="finishWorkout" data-d="${k}">${allDone ? '✓ Treino concluído (desfazer)' : '🏁 Concluir treino'}</button>`;
+  <button class="btn ${allDone ? 'ghost' : 'success'} block" data-act="finishWorkout" data-d="${k}">${allDone ? '✓ Treino concluído (desfazer)' : '🏁 Concluir treino'}</button>
+  ${swapBox}`;
 }
 A.exToggle = (el) => {
   const l = workoutLog(el.dataset.d); l.ex[el.dataset.e] = !l.ex[el.dataset.e];
@@ -58,7 +56,9 @@ A.woSwapOpen = (el) => {
   const k = el.dataset.d; const cur = workoutFor(k);
   const days = Array.from({ length: 6 }, (_, i) => addDays(k, i + 1));
   const wdName = (d) => { const n = WD_FULL[weekday(d)]; return n[0].toUpperCase() + n.slice(1); };
+  const wid = state.workoutLog[k]?.wid, back = wid !== undefined && wid !== plannedWorkoutId(k);
   sheet('Trocar treino', `
+    ${back ? `<button class="btn ghost block" data-act="woBack" data-d="${k}">Voltar ao treino do plano</button>` : ''}
     <p class="small muted">Vale só para ${k === dateKey() ? 'hoje' : fmtShort(k)}. O plano da semana continua igual.</p>
     <h4 class="mt">Fazer outro treino</h4>
     <ul class="mini-list wo-pick">${state.workouts.list.map((w) => `<li class="${cur?.id === w.id ? 'on' : ''}" data-act="woPick" data-d="${k}" data-w="${w.id}">
@@ -79,7 +79,7 @@ A.woSwapDay = (el) => {
   setWid(a, wb); setWid(b, wa); save(); closeSheet();
   toast(`Trocado com ${fmtShort(b)} · o plano da semana continua igual`); rerender();
 };
-A.woBack = (el) => { setWid(el.dataset.d, plannedWorkoutId(el.dataset.d)); save(); toast('Voltou ao treino do plano'); rerender(); };
+A.woBack = (el) => { setWid(el.dataset.d, plannedWorkoutId(el.dataset.d)); save(); closeSheet(); toast('Voltou ao treino do plano'); rerender(); };
 A.finishWorkout = (el) => {
   const k = el.dataset.d;
   const done = tasksFor(k).filter((t) => t.type === 'treino').some((t) => isDone(t, k));
@@ -89,35 +89,31 @@ A.finishWorkout = (el) => {
 };
 
 /* ================= SKINCARE ================= */
+const productsLink = (c) => `<a class="card fx-due" href="#/produtos?c=${c}"><span class="t-icon bg-soft-rose">🛍️</span><span class="grow"><b>Meus produtos</b><small>${(() => { const l = state.products.filter((x) => x.category === c), low = l.filter((x) => x.low).length; return `${l.length} cadastrado${l.length === 1 ? '' : 's'}${low ? ` · ${low} acabando` : ''}`; })()}</small></span><span class="t-go">›</span></a>`;
 function renderSkincare(p) {
   const k = q(p, 'd', dateKey());
-  const key = q(p, 'r', 'am');
+  const now = new Date().getHours() < 15 ? 'am' : 'pm';
+  const key = q(p, 'r', skinActive(now) ? now : now === 'am' ? 'pm' : 'am');
   const r = state.skincare[key];
   const log = peekSkin(k, key) || { steps: {}, how: {}, extras: [], notes: '' };
   const n = r.steps.filter((s) => log.steps[s.id]).length;
-  return `${pageHead('Skincare', '#/hoje', `<a class="link" href="#/skincare-edit">Editar passos</a>`)}
+  return `${pageHead('Skincare', '#/hoje', '<a class="link" href="#/skincare-edit">Editar</a>')}
   <p class="sub">${fmtLong(k)}</p>
   <div class="seg">${['am', 'pm'].map((x) => `<a class="${x === key ? 'on' : ''}" href="#/skincare?r=${x}&d=${k}">${x === 'am' ? '☀️ Manhã' : '🌙 Noite'}${skinActive(x) ? '' : ' (pausada)'}</a>`).join('')}</div>
-  ${skinSwitch(key)}
   <section class="card hero-mini bg-grad-emerald ${skinActive(key) ? '' : 'is-paused'}"><small>Rotina da ${r.name.toLowerCase()}</small><h2>${n}/${r.steps.length} passos</h2>${bar(n / (r.steps.length || 1), 'light')}</section>
-  ${r.steps.length ? `<ol class="list steps">${r.steps.map((s, i) => `<li class="${log.steps[s.id] ? 'done' : ''}">
+  ${r.steps.length ? `<ol class="list steps">${r.steps.map((s) => `<li class="${log.steps[s.id] ? 'done' : ''}">
       ${check(!!log.steps[s.id], 'skinToggle', `data-d="${k}" data-r="${key}" data-s="${s.id}"`, productName(s.productId))}
       <span class="t-icon skin-ic">${s.icon || '✨'}</span>
-      <div class="grow"><small class="step-n">Passo ${i + 1}</small><b>${esc(productName(s.productId))}</b>
-        <label class="inline-edit"><span>Aplicado:</span><input value="${esc(log.how?.[s.id] ?? s.how)}" data-change="skinHow" data-d="${k}" data-r="${key}" data-s="${s.id}" placeholder="Onde / quanto aplicou"></label>
+      <div class="grow"><b>${esc(productName(s.productId))}</b>
+        <input class="how-in" value="${esc(log.how?.[s.id] ?? s.how)}" data-change="skinHow" data-d="${k}" data-r="${key}" data-s="${s.id}" aria-label="Onde ou quanto aplicou" placeholder="Onde / quanto aplicou">
       </div></li>`).join('')}</ol>` : empty('🧴', 'Sem passos', 'Cadastre os passos da sua rotina.', '<a class="btn primary" href="#/skincare-edit">Cadastrar</a>')}
-  <section class="card">
-    <div class="card-head"><h2>Extras de hoje</h2><button class="link" data-act="skinExtra" data-d="${k}" data-r="${key}">+ Produto extra</button></div>
+  ${fold('sk-extra', 'Extras e anotações', [log.extras?.length ? `${log.extras.length} extra${log.extras.length > 1 ? 's' : ''}` : '', log.notes ? 'com anotação' : ''].filter(Boolean).join(' · ') || 'Máscara, esfoliante, como está a pele…', `
     ${log.extras?.length ? `<ul class="mini-list">${log.extras.map((e, i) => `<li><b>${esc(productName(e.productId))}</b><small>${esc(e.how)}</small>
-      <button class="icon-btn sm" data-act="skinExtraDel" data-d="${k}" data-r="${key}" data-i="${i}" aria-label="Remover">✕</button></li>`).join('')}</ul>` : '<p class="muted small">Usou máscara, esfoliante ou outro produto hoje? Registre aqui.</p>'}
-    <label class="field mt"><span>Como está a pele hoje? (anotações)</span><textarea rows="2" data-change="skinNotes" data-d="${k}" data-r="${key}" placeholder="Ex.: pele mais oleosa, espinha no queixo...">${esc(log.notes || '')}</textarea></label>
-  </section>
-  ${skinHistory()}`;
-}
-function skinSwitch(key) {
-  const r = state.skincare[key];
-  return `<label class="toggle-row card skin-switch"><span><b>Fazer a rotina da ${r.name.toLowerCase()}</b></span>
-    <input type="checkbox" class="switch" data-change="skinActive" data-r="${key}" ${skinActive(key) ? 'checked' : ''}></label>`;
+      <button class="icon-btn sm" data-act="skinExtraDel" data-d="${k}" data-r="${key}" data-i="${i}" aria-label="Remover">✕</button></li>`).join('')}</ul>` : ''}
+    <button class="btn small ghost" data-act="skinExtra" data-d="${k}" data-r="${key}">+ Produto extra</button>
+    <label class="field mt"><span>Como está a pele hoje?</span><textarea rows="2" data-change="skinNotes" data-d="${k}" data-r="${key}" placeholder="Ex.: pele mais oleosa, espinha no queixo...">${esc(log.notes || '')}</textarea></label>`)}
+  ${skinHistory()}
+  ${productsLink('skincare')}`;
 }
 C.skinActive = (el) => {
   const r = state.skincare[el.dataset.r];
@@ -127,14 +123,14 @@ C.skinActive = (el) => {
 function skinHistory() {
   const days = Object.keys(state.skinLog).sort().reverse().slice(0, 7);
   if (!days.length) return '';
-  return `<section class="card"><h2>Histórico recente</h2>${days.map((k) => {
+  return fold('sk-hist', 'Histórico', 'últimos dias registrados', `${days.map((k) => {
     const items = [];
     for (const [key, l] of Object.entries(state.skinLog[k])) {
       Object.values(l.steps || {}).forEach((v) => v && items.push(`${key === 'am' ? '☀️' : '🌙'} ${esc(productName(v.p))}${v.how ? ` <small class="muted">(${esc(v.how)})</small>` : ''}`));
       (l.extras || []).forEach((e) => items.push(`✨ ${esc(productName(e.productId))} <small class="muted">(${esc(e.how)})</small>`));
     }
     return items.length ? `<details class="hist"><summary><b>${fmtShort(k)}</b> · ${items.length} produto(s)</summary><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul></details>` : '';
-  }).join('')}</section>`;
+  }).join('')}`);
 }
 A.skinToggle = (el) => {
   const { d, r, s } = el.dataset;
@@ -180,7 +176,7 @@ function renderSkincareEdit() {
         ${trashBtn('skinDel', `data-r="${key}" data-s="${s.id}"`, 'Excluir passo')}
       </li>`).join('')}</ol>` : '<p class="muted">Nenhum passo ainda.</p>'}</section>`;
   };
-  return `${pageHead('Passos do skincare', '#/cuidados')}
+  return `${pageHead('Editar skincare', '#/skincare')}
     <p class="sub">Defina os produtos e a forma de aplicar. Toque num passo para editar e segure e arraste para mudar a ordem.</p>${block('am')}${block('pm')}`;
 }
 A.skinStep = (el) => {
@@ -211,7 +207,7 @@ A.skinDel = (el) => {
 };
 
 /* ================= CABELO ================= */
-function hairBody(k, { embedded = false } = {}) {
+function hairBody(k) {
   const h = hairDay(k);
   const M = MASKS[h.mask] || MASKS.hidratacao;
   const upcoming = nextWashes(k, 7);
@@ -225,18 +221,14 @@ function hairBody(k, { embedded = false } = {}) {
       <small>Dia de lavar 🚿 ${k === dateKey() ? 'hoje' : fmtShort(k)}</small><h2>${M.icon} ${M.label}</h2>
       <span>${h.mask === 'reconstrucao' ? 'Reconstrução + acidificante · ' : ''}tônico sempre · ${n}/${steps.length}</span>${bar(n / (steps.length || 1), 'light')}
     </section>
-    ${embedded ? `<a class="btn primary block" href="#/cabelo?d=${k}">Abrir passo a passo</a>
-      ${!Object.keys(h.log?.steps || {}).length ? `<button class="btn ghost block" data-act="hairStart" data-d="${addDays(k, 1)}">📅 Não vou lavar hoje — mudar data</button>` : ''}` : `
-    <div class="field"><span>Máscara usada neste dia</span><div class="seg">${Object.entries(MASKS).map(([key, m]) =>
-      `<button class="${key === h.mask ? 'on' : ''}" data-act="hairMask" data-d="${k}" data-m="${key}">${m.icon} ${m.label}</button>`).join('')}</div></div>
+    <div class="pick-row">${pick('Máscara deste dia', 'hairMask', Object.entries(MASKS).map(([key, m]) => [key, m.label]), h.mask, `data-d="${k}"`)}</div>
     <ol class="list steps">${steps.map((s) => `<li class="${log.steps[s.id] ? 'done' : ''}">
       ${check(!!log.steps[s.id], 'hairStep', `data-d="${k}" data-s="${s.id}"`, s.label)}
-      <div class="grow"><b>${esc(s.label)}</b><small class="${s.options.length ? '' : 'warn-txt'}">${s.options.length ? esc(productName(s.productId)) : 'Nenhum produto escolhido · configure'}</small>
-        ${s.options.length > 1 ? `<small class="alt-info">Alterna com: ${s.options.filter((x) => x !== s.productId).map((x) => esc(product(x)?.name || '')).join(', ')}</small>`
-          : `<button class="link alt-add" data-act="prodNew" data-kind="${s.when === 'mask' ? 'mask' : 'step'}" data-key="${s.when === 'mask' ? h.mask : s.id}">+ adicionar outro${s.options.length ? ' para alternar' : ''}</button>`}</div>
-      ${s.options.length > 1 ? `<button class="btn small ghost swap" data-act="hairSwap" data-d="${k}" data-s="${s.id}" aria-label="Trocar produto">🔄 Trocar</button>` : ''}</li>`).join('')}</ol>
-    <label class="field"><span>Anotações do cabelo</span><textarea rows="2" data-change="hairNotes" data-d="${k}" placeholder="Ex.: fios mais macios, frizz...">${esc(h.log?.notes || '')}</textarea></label>
-    ${!Object.keys(h.log?.steps || {}).length && k >= dateKey() ? `<button class="btn ghost block" data-act="hairStart" data-d="${addDays(k, 1)}">📅 Não vou lavar ${k === dateKey() ? 'hoje' : 'neste dia'} — mudar data</button>` : ''}`}`;
+      <div class="grow"><b>${esc(s.label)}</b>${s.options.length > 1
+        ? `<select class="how-in" data-change="hairPick" data-d="${k}" data-s="${s.id}" aria-label="Produto de ${esc(s.label)}">${s.options.map((x) => opt(x, productName(x), s.productId)).join('')}</select>`
+        : s.options.length ? `<small>${esc(productName(s.productId))}</small>` : `<button class="link alt-add" data-act="prodNew" data-kind="${s.when === 'mask' ? 'mask' : 'step'}" data-key="${s.when === 'mask' ? h.mask : s.id}">+ escolher produto</button>`}</div></li>`).join('')}</ol>
+    ${!Object.keys(h.log?.steps || {}).length && k >= dateKey() ? `<button class="btn ghost block" data-act="hairStart" data-d="${addDays(k, 1)}">📅 Não vou lavar ${k === dateKey() ? 'hoje' : 'neste dia'}</button>` : ''}
+    ${fold('hr-note', 'Anotações', h.log?.notes ? esc(h.log.notes) : 'Como o cabelo ficou', `<label class="field"><textarea rows="2" data-change="hairNotes" data-d="${k}" aria-label="Anotações do cabelo" placeholder="Ex.: fios mais macios, frizz...">${esc(h.log?.notes || '')}</textarea></label>`)}`;
   } else {
     const nx = upcoming[0];
     main = `<section class="card hero-mini bg-grad-slate"><small>${k === dateKey() ? 'Hoje' : fmtShort(k)} não é dia de lavar</small>
@@ -245,12 +237,13 @@ function hairBody(k, { embedded = false } = {}) {
       <button class="btn ${k > dateKey() ? 'primary' : 'ghost'} block" data-act="hairStart" data-d="${k > dateKey() ? k : nextScheduled(dateKey())}">📅 ${k > dateKey() ? 'Lavar neste dia' : 'Mudar data da próxima lavagem'}</button>`;
   }
   return `${main}
-  <section class="card"><div class="card-head"><h2>Próximas lavagens</h2>${embedded ? '<a class="link" href="#/cabelo-edit">Configurar</a>' : ''}</div>
+  <section class="card"><div class="card-head"><h2>Próximas lavagens</h2></div>
     <div class="wash-list">${upcoming.map((x) => `<a href="#/cabelo?d=${x.date}" class="wash bg-soft-${MASKS[x.mask].color} ${x.date === k ? 'sel' : ''}">
       <small>${WD_FULL[weekday(x.date)].slice(0, 3)}</small><b>${fmtShort(x.date)}</b><span>${MASKS[x.mask].icon}</span><small>${MASKS[x.mask].label}</small>${washMaskName(x)}</a>`).join('')}</div>
     <p class="small muted mt">Reconstruções neste mês: <b>${rec}</b>${rec > 2 ? ' ⚠️ acima de 2 — considere trocar por hidratação' : ' (ideal: até 2)'} · Lava a cada ${state.hair.interval} dias</p>
   </section>
-  ${hairHistory()}`;
+  ${hairHistory()}
+  ${productsLink('cabelo')}`;
 }
 function washMaskName(x) {
   const st = hairStepsFor(x.mask, x.date).find((q) => q.when === 'mask');
@@ -259,13 +252,13 @@ function washMaskName(x) {
 function hairHistory() {
   const logs = Object.entries(state.hair.log).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8);
   if (!logs.length) return '';
-  return `<section class="card"><h2>Histórico do cabelo</h2><ul class="mini-list">${logs.map(([k, l]) =>
+  return fold('hr-hist', 'Histórico', `última lavagem em ${fmtShort(logs[0][0])}`, `<ul class="mini-list">${logs.map(([k, l]) =>
     `<li><b>${fmtShort(k)} · ${MASKS[l.mask]?.icon} ${MASKS[l.mask]?.label}</b><small>${Object.values(l.steps || {}).map((v) => esc(productName(v.p))).join(', ') || 'sem passos marcados'}${l.notes ? ' — ' + esc(l.notes) : ''}</small>
-      <button class="icon-btn sm" data-act="hairLogDel" data-d="${k}" aria-label="Apagar registro">✕</button></li>`).join('')}</ul></section>`;
+      <button class="icon-btn sm" data-act="hairLogDel" data-d="${k}" aria-label="Apagar registro">✕</button></li>`).join('')}</ul>`);
 }
 function renderHair(p) {
   const k = q(p, 'd', dateKey());
-  return `${pageHead('Cronograma capilar', '#/hoje', '<a class="link" href="#/cabelo-edit">Configurar</a>')}<p class="sub">${fmtLong(k)}</p>${hairBody(k)}`;
+  return `${pageHead('Cabelo', '#/hoje', '<a class="link" href="#/cabelo-edit">Configurar</a>')}<p class="sub">${fmtLong(k)}</p>${hairBody(k)}`;
 }
 A.hairStep = (el) => {
   const { d, s } = el.dataset; const l = ensureHairLog(d);
@@ -276,18 +269,13 @@ A.hairStep = (el) => {
   if (all) toast('Cabelo finalizado! 💇‍♀️');
   save(); rerender();
 };
-A.hairSwap = (el) => {
-  const { d, s } = el.dataset;
-  const before = hairDay(d).mask;
-  const step = hairStepsFor(before, d).find((x) => x.id === s);
-  if (!step || step.options.length < 2) return;
-  const next = step.options[(step.options.indexOf(step.productId) + 1) % step.options.length];
-  const l = ensureHairLog(d);
-  (l.pick ||= {})[s] = next;
-  if (l.steps[s]) l.steps[s].p = next;
-  save(); toast(`Hoje: ${product(next)?.name || ''}`); rerender();
+C.hairPick = (el) => {
+  const { d, s } = el.dataset, l = ensureHairLog(d);
+  (l.pick ||= {})[s] = el.value;
+  if (l.steps[s]) l.steps[s].p = el.value;
+  save(); toast(`Neste dia: ${product(el.value)?.name || ''}`); rerender();
 };
-A.hairMask = (el) => { const l = ensureHairLog(el.dataset.d); l.mask = el.dataset.m; save(); rerender(); };
+C.hairMask = (el) => { const l = ensureHairLog(el.dataset.d); l.mask = el.value; save(); rerender(); };
 C.hairNotes = (el) => { ensureHairLog(el.dataset.d).notes = el.value; save(); };
 A.hairWashNow = (el) => { washOn(el.dataset.d); toast('Lavagem registrada — cronograma recalculado'); rerender(); };
 A.hairPostpone = (el) => { postponeWash(el.dataset.d); toast('Lavagem adiada para amanhã'); rerender(); };
@@ -298,7 +286,7 @@ function renderHairEdit() {
   const perMonth = L ? (30 / h.interval) * (h.cycle.filter((x) => x === 'reconstrucao').length / L) : 0;
   const nxs = nextScheduled(dateKey());
   const whenLabel = { always: 'Toda lavagem', mask: 'Máscara do dia (troca sozinha)', reconstrucao: 'Só na reconstrução', hidratacao: 'Só na hidratação', nutricao: 'Só na nutrição' };
-  return `${pageHead('Configurar cabelo', '#/cuidados')}
+  return `${pageHead('Configurar cabelo', '#/cabelo')}
   <section class="card"><h2>Frequência</h2>
     <label class="field"><span>Lavar a cada quantos dias?</span><select data-change="hairInterval">
       ${[1, 2, 3, 4, 5].map((n) => opt(n, n === 1 ? 'Todo dia' : n === 3 ? '3 dias (1 dia sim, 2 não)' : `${n} dias`, h.interval)).join('')}</select></label>
@@ -427,12 +415,14 @@ A.hairLogDel = (el) => confirmSheet('Apagar este registro?', 'Use se marcou uma 
 
 
 /* ================= PRODUTOS ================= */
-function productsBody() {
+function renderProducts(p) {
+  const only = ['skincare', 'cabelo'].includes(p.get('c')) ? p.get('c') : ''; ui.prodCat = only;
+  const mine = state.products.filter((x) => !only || x.category === only || !['skincare', 'cabelo'].includes(x.category));
   const use = productUsage();
-  const top = [...state.products].filter((p) => use[p.id]).sort((a, b) => use[b.id].count - use[a.id].count).slice(0, 5);
-  const low = state.products.filter((p) => p.low);
+  const top = mine.filter((p) => use[p.id]).sort((a, b) => use[b.id].count - use[a.id].count).slice(0, 5);
+  const low = mine.filter((p) => p.low);
   const groups = Object.entries(CATEGORIES).map(([cat, label]) => {
-    const list = state.products.filter((p) => p.category === cat);
+    const list = mine.filter((p) => p.category === cat);
     if (!list.length) return '';
     return `<section class="card"><h2>${label}</h2><ul class="mini-list prod">${list.map((p) => {
       const u = use[p.id];
@@ -440,40 +430,21 @@ function productsBody() {
         <small>${p.brand ? esc(p.brand) + ' · ' : ''}${u ? `usado ${u.count}× · último ${fmtRel(u.last)}` : 'ainda não usado'}</small></div><span class="t-go">›</span></li>`;
     }).join('')}</ul></section>`;
   }).join('');
-  return `
+  return `${pageHead(only === 'cabelo' ? 'Produtos de cabelo' : only ? 'Produtos de skincare' : 'Produtos', only ? `#/${only}` : '#/mais', '<button class="link" data-act="newProduct">+ Produto</button>')}
     ${top.length ? `<section class="card"><h2>⭐ Mais usados</h2><div class="row gap wrap">${top.map((p) => `<span class="badge bg-soft-rose">${esc(p.name)} · ${use[p.id].count}×</span>`).join('')}</div></section>` : ''}
     ${low.length ? `<section class="card warn-card"><h2>🛒 Lista de compras</h2><p class="small">${low.map((p) => esc(p.name)).join(', ')}</p></section>` : ''}
-    ${groups}
-    <button class="btn primary block" data-act="newProduct">+ Adicionar produto</button>`;
+    ${groups || empty('🛍️', 'Nenhum produto', 'Cadastre os produtos que você usa.')}`;
 }
 A.editProduct = (el) => productSheet(state.products.find((p) => p.id === el.dataset.id));
-A.newProduct = () => productSheet(undefined, { category: ui.careTab === 'cabelo' ? 'cabelo' : 'skincare' });
-
-/* ================= ABA CUIDADOS ================= */
-function renderCare() {
-  const k = dateKey(); const tab = ui.careTab;
-  const skinCard = (key) => {
-    const r = state.skincare[key]; const l = peekSkin(k, key);
-    const n = l ? r.steps.filter((s) => l.steps[s.id]).length : 0;
-    return `<a class="card care-card" href="#/skincare?r=${key}&d=${k}"><span class="t-icon bg-soft-${key === 'am' ? 'amber' : 'violet'}">${key === 'am' ? '☀️' : '🌙'}</span>
-      <div class="grow"><b>Skincare da ${r.name.toLowerCase()}</b><small>${skinActive(key) ? `${n}/${r.steps.length} passos hoje` : '⏸ pausada'}</small>${skinActive(key) ? bar(n / (r.steps.length || 1)) : ''}</div><span class="t-go">›</span></a>`;
-  };
-  let body = '';
-  if (tab === 'skincare') body = `${skinCard('am')}${skinCard('pm')}<a class="btn ghost block" href="#/skincare-edit">✎ Editar passos e produtos</a>${skinHistory()}`;
-  else if (tab === 'cabelo') body = hairBody(k, { embedded: true });
-  else body = productsBody();
-  return `<header class="page-head top"><h1>Cuidados</h1></header>
-  <div class="seg">${[['skincare', '🧴 Skincare'], ['cabelo', '💇‍♀️ Cabelo'], ['produtos', '🛍️ Produtos']].map(([key, l]) =>
-    `<button class="${key === tab ? 'on' : ''}" data-act="careTab" data-t="${key}">${l}</button>`).join('')}</div>${body}`;
-}
-A.careTab = (el) => { ui.careTab = el.dataset.t; rerender(); };
+A.newProduct = () => productSheet(undefined, { category: ui.prodCat || 'skincare' });
 
 export const routes = {
   treino: { render: renderWorkoutDay, tab: 'hoje' },
-  skincare: { render: renderSkincare, tab: 'cuidados' },
-  'skincare-edit': { render: renderSkincareEdit, tab: 'cuidados' },
-  cabelo: { render: renderHair, tab: 'cuidados' },
-  'cabelo-edit': { render: renderHairEdit, tab: 'cuidados' },
-  cuidados: { render: renderCare, tab: 'cuidados' },
-  produtos: { render: () => `${pageHead('Produtos', '#/mais')}<p class="sub">Tudo o que você usa. O app conta quantas vezes e quando usou cada um.</p>${productsBody()}`, tab: 'mais' },
+  skincare: { render: renderSkincare, tab: 'skincare' },
+  'skincare-edit': { render: renderSkincareEdit, tab: 'skincare' },
+  cabelo: { render: renderHair, tab: 'cabelo' },
+  'cabelo-edit': { render: renderHairEdit, tab: 'cabelo' },
+  produtos: { render: renderProducts, tab: 'skincare' },
+  // a aba Cuidados virou Skincare e Cabelo; endereços antigos caem no Skincare
+  cuidados: { render: () => { setTimeout(() => location.replace('#/skincare'), 0); return ''; }, tab: 'skincare' },
 };

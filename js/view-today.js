@@ -9,10 +9,10 @@ import { tasksFor, isDone, toggleDone, dayProgress, findTask, hairDay, workoutFo
 import { cycleWheel } from './view-cycle.js';
 import { studyDay, englishDay, lastSession, TRACKS } from './view-study.js';
 import { monthSummary, thisMonth, money } from './finance.js';
-import { goalsTile } from './view-goals.js';
+import { goalsTile, goalProgress, fmtVal } from './view-goals.js';
 import { sleepTile } from './view-sleep.js';
 import { streakBadge, celebrate } from './view-streaks.js';
-import { agendaTile } from './view-agenda.js';
+import { agendaTile, eventsBetween, when } from './view-agenda.js';
 import { dietTile } from './view-diet.js';
 import { MASKS, PHRASES } from './defaults.js';
 import { taskSheet, avatarHtml } from './forms.js';
@@ -278,7 +278,7 @@ function tiles(k) {
   const T = tileMap(k);
   const list = H.cards.filter((c) => c.on && T[c.id]).map((c) => T[c.id]);
   if (!list.length) return '';
-  return `<div class="tiles ${H.cardsLayout === 'lista' ? 'as-list' : ''}">${list.join('')}</div>`;
+  return `<div class="tiles ${{ lista: 'as-list', small: 'as-small' }[H.cardsLayout] || ''}">${list.join('')}</div>`;
 }
 
 /* quadrado da direita (escolhido em Mais → Tela Hoje) */
@@ -350,6 +350,27 @@ function challengeCard(k) {
   </section>`;
 }
 
+/* ---------- blocos que ela pode ligar em Tela Hoje ---------- */
+const blockCard = (title, href, body) => `<section class="card"><div class="card-head"><h2>${title}</h2><a class="link" href="${href}">Abrir</a></div>${body}</section>`;
+function agendaBlock(k) {
+  const l = eventsBetween(k, k).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  return blockCard('Compromissos', '#/agenda', l.length ? `<ul class="hb-list">${l.map((x) => `<li><span class="t-icon bg-soft-sky">${x.cal === '__aniversarios' ? '🎂' : '📅'}</span><div class="grow"><b>${esc(x.title)}</b><small>${esc(when(x))}</small></div></li>`).join('')}</ul>` : '<p class="muted small">Nada marcado para este dia.</p>');
+}
+function medsBlock(k) {
+  const l = state.meds.filter((m) => m.active);
+  return blockCard('Remédios do dia', '#/remedios', l.length ? `<ul class="hb-list">${l.map((m) => { const t = medTaken(k, m.id), tot = medPerDay(m); return `<li><span class="t-icon bg-soft-${m.color || 'violet'}">💊</span><div class="grow"><b>${esc(m.name)}</b><small>${t}/${tot} ${unitPl(tot, m.unit)}</small></div>
+    <button class="btn small ${t >= tot ? 'ghost' : 'primary'}" data-act="medTake" data-id="${m.id}" data-d="${k}">Registrar</button></li>`; }).join('')}</ul>` : '<p class="muted small">Nenhum remédio cadastrado.</p>');
+}
+function goalsBlock() {
+  const l = state.goals.filter((g) => !g.done).map((g) => ({ g, p: goalProgress(g) })).filter((x) => x.p.pct < 1).sort((a, b) => (a.g.deadline || '9').localeCompare(b.g.deadline || '9')).slice(0, 3);
+  return blockCard('Minhas metas', '#/metas', l.length ? `<ul class="hb-list">${l.map(({ g, p }) => `<li><span class="t-icon bg-soft-${g.color || 'violet'}">${g.icon || '🎯'}</span><div class="grow"><b>${esc(g.title)}</b><small>${fmtVal(g, p.cur)} de ${fmtVal(g, p.target)}</small>${bar(p.pct)}</div></li>`).join('')}</ul>` : '<p class="muted small">Nenhuma meta em andamento.</p>');
+}
+function moneyBlock() {
+  const s = monthSummary(thisMonth());
+  return blockCard('Finanças do mês', '#/financas', `<div class="mini-fin"><div><small>Entrou</small><b>${money(s.receitas)}</b></div><div><small>Saiu</small><b>${money(s.despesas)}</b></div><div><small>${s.saldo < 0 ? 'Faltou' : 'Sobrou'}</small><b>${money(s.saldo)}</b></div></div>${s.aPagar ? `<small class="muted">${money(s.aPagar)} ainda a pagar</small>` : ''}`);
+}
+C.homeNote = (el) => { state.homeNote = el.value; save(); };
+
 const FILTERS = { done: 'Feitas', pending: 'Pendentes', late: 'Atrasadas' };
 
 export function renderToday() {
@@ -388,15 +409,18 @@ export function renderToday() {
         : tasks.length ? '<p class="muted center small">Tudo concluído por aqui 💜</p>' : empty('🌤️', 'Nada por aqui', 'Adicione tarefas para este dia.')}
     </section>`,
     desafio: challengeCard(k),
+    agenda: agendaBlock(k), remedios: medsBlock(k), metas: goalsBlock(), financas: moneyBlock(),
+    nota: `<section class="card"><div class="card-head"><h2>Bloco de notas</h2></div><textarea class="home-note" rows="4" data-change="homeNote" aria-label="Bloco de notas" placeholder="Escreva o que quiser lembrar">${esc(state.homeNote || '')}</textarea></section>`,
   };
   return `
   <header class="dash-top">
-    <div><p class="hello2">${k === today ? greeting() + name : 'Planejamento'} ${k === today ? greetingIcon() : '🗓️'}</p>
+    <div>${H.showHello || k !== today ? `<p class="hello2">${k === today ? greeting() + name : 'Planejamento'} ${k === today ? greetingIcon() : '🗓️'}</p>` : ''}
     <h1 class="date-title2">${fmtLong(k)}</h1></div>
-    ${k !== today ? `<button class="btn small primary" data-act="pickDay" data-d="${today}">Hoje</button>` : avatarHtml('', '#/mais')}
+    ${k !== today ? `<button class="btn small primary" data-act="pickDay" data-d="${today}">Hoje</button>` : H.showPhoto ? avatarHtml('', '#/mais') : ''}
   </header>
   ${state.settings.dash.filter((x) => x.on).map((x) => blocks[x.id] || '').join('')}
-  <button class="fab" data-act="addTask" aria-label="Adicionar tarefa">+</button>`;
+  <a class="home-edit" href="#/inicio-config">🧩 Mudar esta tela</a>
+  ${H.showFab ? '<button class="fab" data-act="addTask" aria-label="Adicionar tarefa">+</button>' : ''}`;
 }
 
 /* ---------- ações ---------- */

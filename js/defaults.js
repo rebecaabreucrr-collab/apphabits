@@ -169,13 +169,17 @@ export function defaultState() {
 
     settings: {
       layout: 'rosa', // rosa | lavanda | ceu | minimal
+      look: null, // cores escolhidas { main, accent, bg }; vazio = visual pronto (layout)
+      font: 'padrao', size: 16,
       theme: 'auto', // auto | light | dark
-      tabs: [{ id: 'desafio', label: 'Desafio' }, { id: 'leitura', label: 'Leitura' }, { id: 'cuidados', label: 'Cuidados' }],
+      tabs: [{ id: 'desafio', label: 'Desafio' }, { id: 'leitura', label: 'Leitura' }, { id: 'skincare', label: 'Skincare' }],
       dash: [{ id: 'frase', on: true }, { id: 'resumo', on: true }, { id: 'semana', on: true }, { id: 'rotina', on: true },
-        { id: 'agua', on: true }, { id: 'cards', on: true }, { id: 'desafio', on: true }],
+        { id: 'agua', on: true }, { id: 'cards', on: true }, { id: 'desafio', on: true },
+        { id: 'agenda', on: false }, { id: 'remedios', on: false }, { id: 'metas', on: false }, { id: 'financas', on: false }, { id: 'nota', on: false }],
       home: defaultHome(),
     },
 
+    homeNote: '', // bloco de notas da tela Hoje
     cycle: {
       cycleLength: 28, // usado enquanto não houver histórico suficiente
       periodLength: 4,
@@ -205,7 +209,8 @@ export const TAB_DEFS = {
   hoje: { label: 'Hoje', icon: 'home' },
   desafio: { label: 'Desafio', icon: 'target' },
   leitura: { label: 'Leitura', icon: 'book' },
-  cuidados: { label: 'Cuidados', icon: 'heart' },
+  skincare: { label: 'Skincare', icon: 'bottle' },
+  cabelo: { label: 'Cabelo', icon: 'scissors' },
   ciclo: { label: 'Ciclo', icon: 'flower' },
   remedios: { label: 'Remédios', icon: 'pill' },
   estudo: { label: 'Estudo', icon: 'books' },
@@ -220,12 +225,6 @@ export const TAB_DEFS = {
   rotina: { label: 'Rotina', icon: 'calendar' },
   mais: { label: 'Mais', icon: 'dots' },
 };
-export const LAYOUTS = {
-  rosa: { name: 'Rosa', desc: 'Rosa com roxinho' },
-  lavanda: { name: 'Lavanda', desc: 'Roxinho com azul' },
-  ceu: { name: 'Céu', desc: 'Azulzinho com lilás' },
-  minimal: { name: 'Minimalista', desc: 'Claro, com detalhes rosa' },
-};
 export const CARD_NAMES = {
   desafio: 'Desafio', agenda: 'Agenda', dieta: 'Dieta', metas: 'Metas', sono: 'Sono', treino: 'Treino', remedios: 'Remédios', estudo: 'Estudo', ingles: 'Inglês', financas: 'Finanças', cabelo: 'Cabelo', leitura: 'Leitura', skincare: 'Skincare',
   agua: 'Água', ciclo: 'Meu ciclo',
@@ -236,7 +235,8 @@ export function defaultHome() {
     square2: 'ciclo',
     cards: ['agenda', 'dieta', 'metas', 'sono', 'desafio', 'treino', 'remedios', 'estudo', 'ingles', 'financas', 'cabelo', 'leitura', 'skincare', 'agua', 'ciclo']
       .map((id) => ({ id, on: !['agua', 'ciclo'].includes(id) })),
-    cardsLayout: 'grid',
+    cardsLayout: 'grid', // grid | small | lista
+    showHello: true, showPhoto: true, showFab: true,
     groupRoutine: true,
     hideDone: false,
     showFilters: true,
@@ -296,11 +296,13 @@ export const PHRASES = [
   'Cuidar de si não é luxo, é prioridade. 🌸',
   'Termine o dia sabendo que fez o seu melhor.',
 ];
-export const DASH_NAMES = {
-  frase: 'Frase do dia',
-  resumo: 'Hábitos e quadrado ao lado', semana: 'Semana', agua: 'Água', cards: 'Cards de resumo',
-  rotina: 'Rotina do dia', desafio: 'Metas do desafio',
+/** blocos da tela Hoje: [nome, ícone, o que mostra] */
+export const DASH = {
+  frase: ['Frase do dia', '✨', 'Uma frase diferente por dia, ou as suas'], resumo: ['Hábitos e quadrado ao lado', '📊', 'Progresso do dia e mais um assunto à sua escolha'], semana: ['Semana', '🗓️', 'Os dias da semana, para trocar de dia'],
+  rotina: ['Rotina do dia', '✅', 'Suas tarefas de hoje'], agua: ['Água', '💧', 'Quanto já bebeu e botões para somar'], cards: ['Cards de resumo', '🧩', 'Um quadradinho para cada tela'], desafio: ['Metas do desafio', '🎯', 'Itens do desafio para marcar'],
+  agenda: ['Compromissos do dia', '📅', 'O que está na agenda'], remedios: ['Remédios do dia', '💊', 'Doses de hoje, com o botão Registrar'], metas: ['Minhas metas', '🏆', 'As próximas metas e quanto falta'], financas: ['Finanças do mês', '👛', 'Entrou, saiu e sobrou'], nota: ['Bloco de notas', '📝', 'Um espaço livre para escrever'],
 };
+export const DASH_NAMES = Object.fromEntries(Object.entries(DASH).map(([k, [n]]) => [k, n]));
 
 /** ícone sugerido para um passo de skincare, pelo nome do produto */
 export function guessSkinIcon(name = '') {

@@ -1,10 +1,10 @@
 // Leitura: cronômetro, livros, páginas e anotações.
 import { state, save } from './store.js';
 import { esc, dateKey, fmtTimer, fmtMinutes, fmtShort, uid } from './utils.js';
-import { A, C, ui, sheet, rerender, toast, empty, pageHead, bar, opt, ring, go, confirmSheet, leave } from './ui.js';
+import { A, C, ui, sheet, rerender, toast, empty, pageHead, bar, opt, ring, go, fold, pick, confirmSheet, leave } from './ui.js';
 import { timerElapsed, readingDay, bookStats, markTypeDone } from './logic.js';
 import { iconize } from './icons.js';
-import { READ_POMO, pomoCard, pomoActions } from './view-study.js';
+import { READ_POMO, pomoCard, pomoActions, modePick } from './view-study.js';
 import { durationField, readDuration, timeRangeFields, rangeFromNow, bindTimeRange, fmtRange } from './forms.js';
 
 const T = () => state.reading.timer;
@@ -35,30 +35,27 @@ function renderReading() {
     : el > 0
       ? `<button class="btn glass grow" data-act="timerStart">▶︎ Continuar</button><button class="btn white grow" data-act="timerFinish">⏹ Finalizar</button><button class="btn glass" data-act="timerReset" aria-label="Zerar">↺</button>`
       : `<button class="btn white grow big" data-act="timerStart">▶︎ Iniciar leitura</button>`;
-  const books = state.books.filter((x) => !x.finished);
+  const others = state.books.filter((x) => !x.finished && x !== b);
   const finished = state.books.filter((x) => x.finished);
   const bookCard = bookCardFn;
-  return `<header class="page-head top"><h1>Leitura</h1><div class="ph-right"><button class="link" data-act="bookNew">+ Livro</button></div></header>
+  return `<header class="page-head top"><h1>Leitura</h1>${state.books.length ? '<div class="ph-right"><button class="link" data-act="manualSession">+ Registrar</button></div>' : ''}</header>
   ${subnav('leitura')}
-  <div class="seg mode-seg">${[['crono', '⏱️ Cronômetro'], ['pomo', '⏰ Pomodoro']].map(([m, l]) => `<button class="${(state.reading.pomo?.on ? 'pomo' : 'crono') === m ? 'on' : ''}" data-act="readMode" data-m="${m}">${l}</button>`).join('')}</div>
   ${state.reading.pomo?.on ? pomoCard(READ_POMO, 'read', null) : `<section class="card timer-card bg-grad-orange ${t.running ? 'running' : ''}">
-    <small>${t.running ? 'Lendo agora…' : el > 0 ? 'Pausado' : 'Cronômetro de leitura'}</small>
+    ${modePick('read', false)}<small>${t.running ? 'Lendo agora…' : el > 0 ? 'Pausado' : '&nbsp;'}</small>
     <div class="timer" data-timer>${fmtTimer(el)}</div>
     <div class="row gap mt">${btns}</div>
   </section>`}
-  ${state.books.length ? `<label class="field read-book"><span>Livro que estou lendo</span><select data-change="readBook">${opt('', 'Escolha o livro', '')}${state.books.filter((x) => !x.finished || x.id === state.reading.activeBookId).map((x) => opt(x.id, x.title, state.reading.activeBookId)).join('')}</select></label>`
-    : '<button class="btn ghost block" data-act="bookNew">+ Cadastrar o livro que está lendo</button>'}
+  ${state.books.length ? `<label class="field read-book"><span>Livro que estou lendo</span><select data-change="readBook">${opt('', 'Escolha o livro', '')}${state.books.filter((x) => !x.finished || x.id === state.reading.activeBookId).map((x) => opt(x.id, x.title, state.reading.activeBookId)).join('')}${opt('+', '+ Cadastrar outro livro', '')}</select></label>` : ''}
   <div class="stats three">
     <div class="stat"><span>⏱️</span><b>${fmtMinutes(day.sec / 60)}</b><small>hoje</small></div>
     <div class="stat"><span>📄</span><b>${day.pages}</b><small>páginas hoje</small></div>
     <div class="stat"><span>⚡</span><b>${pace ? pace.toFixed(1) : '–'}</b><small>pág/min</small></div>
   </div>
-  <a class="card done-books" href="#/livros"><span class="t-icon bg-soft-violet">🏆</span>
-    <div class="grow"><b>${finished.length} livro${finished.length === 1 ? '' : 's'} concluído${finished.length === 1 ? '' : 's'}</b><small>Ver todos os livros e anotações</small></div><span class="t-go">›</span></a>
-  ${day.sessions.length ? `<section class="card"><h2>📝 Leituras de hoje</h2>${day.sessions.map(sessionItem).join('')}</section>` : ''}
-  <section><div class="card-head pad"><h2>Lendo</h2><button class="link" data-act="manualSession">+ Registrar sem cronômetro</button></div>
-  ${books.length ? books.map(bookCard).join('') : empty('📚', 'Nenhum livro ainda', 'Cadastre o livro com o total de páginas para acompanhar o progresso.', '<button class="btn primary" data-act="bookNew">+ Adicionar livro</button>')}</section>
-`;
+  ${b && !b.finished ? bookCard(b) : ''}
+  ${day.sessions.length ? fold('rd-day', 'Leituras de hoje', `${day.sessions.length} registro${day.sessions.length > 1 ? 's' : ''}`, day.sessions.map(sessionItem).join('')) : ''}
+  ${others.length ? fold('rd-other', 'Outros livros que estou lendo', `${others.length} livro${others.length > 1 ? 's' : ''}`, others.map(bookCard).join('')) : ''}
+  ${finished.length ? `<a class="card done-books" href="#/livros"><span class="t-icon bg-soft-violet">🏆</span><div class="grow"><b>${finished.length} livro${finished.length === 1 ? '' : 's'} concluído${finished.length === 1 ? '' : 's'}</b></div><span class="t-go">›</span></a>` : ''}
+  ${state.books.length ? '' : empty('📚', 'Nenhum livro ainda', 'Cadastre o livro com o total de páginas para acompanhar o progresso.', '<button class="btn primary" data-act="bookNew">+ Adicionar livro</button>')}`;
 }
 
 function sessionItem(s) {
@@ -136,7 +133,7 @@ pomoActions(READ_POMO, 'read', { start: () => A.timerStart(), pause: () => A.tim
 A.sessionDel = (el) => confirmSheet('Excluir registro?', 'Esta sessão de leitura e as anotações serão apagadas.', 'Excluir', () => {
   state.reading.sessions = state.reading.sessions.filter((s) => s.id !== el.dataset.id); save();
 });
-C.readBook = (el) => { state.reading.activeBookId = el.value || null; save(); rerender(); };
+C.readBook = (el) => { if (el.value === '+') { rerender(); A.bookNew(); return; } state.reading.activeBookId = el.value || null; save(); rerender(); };
 
 function bookSheet(b) {
   const isNew = !b;
@@ -235,7 +232,7 @@ function renderLibrary() {
     <div class="stat"><span>📖</span><b>${state.books.length - done}</b><small>lendo</small></div>
     <div class="stat"><span>📄</span><b>${state.books.filter((b) => b.finished).reduce((a, b) => a + (b.pages || 0), 0)}</b><small>páginas lidas</small></div>
   </div>
-  <div class="seg">${[['todos', 'Todos'], ['concluidos', 'Concluídos'], ['lendo', 'Lendo']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="libFilter" data-f="${k}">${l}</button>`).join('')}</div>
+  <div class="pick-row">${pick('Mostrar', 'libFilter', [['todos', 'Todos os livros'], ['concluidos', 'Concluídos'], ['lendo', 'Lendo']], f)}</div>
   ${list.length ? list.map(bookCardFn).join('') : empty('📚', 'Nenhum livro aqui', 'Os livros aparecem aqui conforme você cadastra e termina.')}`;
 }
 /* ---------- Caderno: todas as anotações de leitura num lugar ---------- */
@@ -253,8 +250,7 @@ function renderNotes() {
   const withNotes = state.books.filter((b) => all.some((n) => n.bookId === b.id));
   return `<header class="page-head top"><h1>Caderno</h1><div class="ph-right"><button class="link" data-act="nbNew">+ Anotação</button></div></header>
   ${subnav('caderno')}
-  ${withNotes.length > 1 ? `<div class="chips scroll"><button class="chip ${!sel ? 'on' : ''}" data-act="nbFilter" data-id="">Todos (${all.length})</button>
-    ${withNotes.map((b) => `<button class="chip ${sel === b.id ? 'on' : ''}" data-act="nbFilter" data-id="${b.id}">${esc(b.title)} (${all.filter((n) => n.bookId === b.id).length})</button>`).join('')}</div>` : ''}
+  ${withNotes.length > 1 ? `<div class="pick-row">${pick('Livro', 'nbFilter', [['', `Todos (${all.length})`], ...withNotes.map((b) => [b.id, `${b.title} (${all.filter((n) => n.bookId === b.id).length})`])], sel)}</div>` : ''}
   <section class="notebook">
     <div class="nb-head"><h2>📝 ${sel ? esc(state.books.find((b) => b.id === sel).title) : 'Todas as anotações'}</h2>${sel ? `<a class="link" href="#/livro?id=${sel}">Ver livro</a>` : ''}</div>
     ${items.length ? items.map((n) => `<article class="nb-note" ${n.nid ? `data-act="noteEdit" data-id="${n.bookId}" data-n="${n.nid}"` : `data-act="sessionNoteEdit" data-id="${n.sid}"`}>
@@ -262,7 +258,7 @@ function renderNotes() {
       : `<p class="nb-empty">${state.books.length ? 'Nenhuma anotação ainda. Toque em "+ Anotação" ou escreva ao finalizar o cronômetro.' : 'Cadastre um livro para começar seu caderno.'}</p>`}
   </section>`;
 }
-A.nbFilter = (el) => { ui.nbBook = el.dataset.id; rerender(); };
+C.nbFilter = (el) => { ui.nbBook = el.value; rerender(); };
 A.nbNew = () => {
   if (!state.books.length) { toast('Cadastre um livro primeiro'); return A.bookNew(); }
   const b = state.books.find((x) => x.id === ui.nbBook) || activeBook() || state.books[0];
@@ -274,7 +270,7 @@ A.sessionNoteEdit = (el) => {
     <button class="btn primary block">Salvar</button></form>`, { onSubmit: (fd) => { s.notes = fd.get('text').trim(); save(); toast('Anotação salva'); } });
 };
 
-A.libFilter = (el) => { ui.libFilter = el.dataset.f; rerender(); };
+C.libFilter = (el) => { ui.libFilter = el.value; rerender(); };
 
 A.bookEdit = (el) => bookSheet(state.books.find((x) => x.id === el.dataset.id));
 A.bookActive = (el) => { state.reading.activeBookId = el.dataset.id; save(); toast('Livro definido como atual'); rerender(); };

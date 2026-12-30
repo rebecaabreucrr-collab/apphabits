@@ -4,7 +4,7 @@ import { svg } from './icons.js';
 import { A } from './ui.js';
 
 const KEY = 'minharotina.trilha';
-const SKIP = ['revisao', 'sequencias']; // endereços antigos que só redirecionam
+const SKIP = ['revisao', 'sequencias', 'cuidados']; // endereços antigos que só redirecionam
 
 let trail = [], at = 0;
 try { trail = JSON.parse(sessionStorage.getItem(KEY)) || []; } catch { trail = []; }

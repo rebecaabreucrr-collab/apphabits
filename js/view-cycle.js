@@ -1,7 +1,8 @@
 // Tela "Meu ciclo": roda do ciclo, calendário, previsões e registro diário.
 import { state, save } from './store.js';
 import { esc, dateKey, addDays, diffDays, fmtShort, fmtLong, weekday, MONTHS, WD, pad } from './utils.js';
-import { A, C, ui, rerender, toast, pageHead, confirmSheet } from './ui.js';
+import { A, C, ui, rerender, toast, pageHead, sheet, fold } from './ui.js';
+import { iconize } from './icons.js';
 import { PHASES, FLOWS, SYMPTOMS, MOODS, cycleStats, predictions, dayInfo, cycleSummary, markPeriodStart, markPeriodEnd,
   togglePeriodDay, cycleLog } from './cycle.js';
 
@@ -44,7 +45,7 @@ function monthCal(ym, edit, sum) {
     const d = `${ym}-${pad(i)}`;
     const ph = dayInfo(d, st, pred).phase;
     const l = state.cycle.logs[d];
-    const hasLog = l && (l.flow || l.symptoms.length || l.moods.length || l.notes);
+    const hasLog = l && (l.flow || l.symptoms?.length || l.moods?.length || l.notes);
     const sex = l?.sex ? '<em class="sx"></em>' : '';
     cells += `<button class="cal-d cal-${PHASES[ph]?.color || 'none'} ${d === today ? 'today' : ''} ${d === ui.cycDay ? 'sel' : ''}"
       data-act="${edit ? 'cycToggleDay' : 'cycPickDay'}" data-d="${d}">${i}${hasLog ? '<i></i>' : ''}${sex}</button>`;
@@ -72,13 +73,10 @@ function renderCycle() {
     <section class="card cycle-hero center-col"><div class="empty-icon">🌸</div><h2>Vamos acompanhar seu ciclo</h2>
       <p class="muted">Marque o primeiro dia da sua última menstruação no calendário para o app calcular as previsões.</p>
       <button class="btn primary block" data-act="cycStart" data-d="${today}">🩸 Minha menstruação desceu hoje</button></section>
-    <section class="card"><p class="small muted">Ou toque nos dias em que você menstruou:</p>${monthCal(ui.cycMonth, true, sum)}</section>`;
+    <section class="card"><p class="small muted">Ou toque no dia em que ela começou:</p>${monthCal(ui.cycMonth, false, sum)}</section>`;
   }
   const { st, info } = sum;
   const edit = !!ui.cycEdit;
-  const sel = ui.cycDay;
-  const selInfo = dayInfo(sel, st, sum.pred);
-  const log = state.cycle.logs[sel] || { flow: '', symptoms: [], moods: [], notes: '' };
   const ph = PHASES[info.phase] || PHASES.folicular;
   const history = st.ps.slice(-6).map((p, i, arr) => {
     const nextStart = arr[i + 1]?.start;
@@ -89,7 +87,7 @@ function renderCycle() {
       <div class="hbar"><span class="hb-period" style="width:${(plen / 45) * 100}%"></span><span class="hb-rest" style="width:${((total - plen) / 45) * 100}%"></span></div></li>`;
   }).reverse().join('');
 
-  return `${pageHead('Meu ciclo', '#/hoje', `<button class="link" data-act="cycEdit">${edit ? 'Concluir' : 'Editar datas'}</button>`)}
+  return `${pageHead('Meu ciclo', '#/hoje')}
   <section class="card cycle-hero">
     ${cycleWheel(sum)}
     <div class="cycle-pills">
@@ -102,6 +100,14 @@ function renderCycle() {
       : `<button class="btn primary block" data-act="cycStart" data-d="${today}">🩸 Minha menstruação desceu hoje</button>`}
   </section>
 
+  <section class="card" id="cyc-cal">
+    <p class="${edit ? 'edit-hint' : 'small muted center cyc-tip'}">${edit ? '✏️ Toque nos dias em que você menstruou para marcar ou desmarcar.' : 'Toque num dia para registrar'}</p>
+    ${monthCal(ui.cycMonth, edit, sum)}
+    <div class="legend cyc-legend"><span><i class="lg lg-period"></i>Menstruação</span><span><i class="lg lg-predicted"></i>Prevista</span>
+      <span><i class="lg lg-fertile"></i>Fértil</span><span><i class="lg lg-ovulation"></i>Ovulação</span><span><i class="lg lg-sex"></i>Relação</span></div>
+    ${edit ? '<button class="btn primary block" data-act="cycEdit">Concluir</button>' : ''}
+  </section>
+
   <div class="stats">
     <div class="stat"><span>🩸</span><b>${fmtShort(sum.next)}</b><small>próxima menstruação</small></div>
     <div class="stat"><span>🥚</span><b>${fmtShort(sum.ovu)}</b><small>ovulação prevista</small></div>
@@ -109,38 +115,35 @@ function renderCycle() {
     <div class="stat"><span>🔄</span><b>${st.cycleLen} dias</b><small>ciclo · ${st.periodLen} dias de menstruação</small></div>
   </div>
 
-  <section class="card tip-card tip-${ph.color}"><b>${ph.icon} ${ph.label}</b><p>${TIPS[info.phase] || ''}</p></section>
+  ${TIPS[info.phase] ? fold('cyc-tip', `${ph.icon} ${ph.label}`, 'Como o corpo costuma ficar nesta fase', `<p>${TIPS[info.phase]}</p>`) : ''}
+  ${history ? fold('cyc-hist', 'Histórico de ciclos', `${st.ps.length} registrado${st.ps.length > 1 ? 's' : ''}`, `<ul class="cyc-hist">${history}</ul>`) : ''}
+  ${fold('cyc-set', 'Ajustes', 'Duração do ciclo e marcar vários dias', `
+    <button class="btn ghost block" data-act="cycEdit">Marcar vários dias de menstruação</button>
+    <p class="small muted">As durações são usadas enquanto o app ainda não tem histórico suficiente. Depois de 2 ciclos, ele calcula a média sozinho.</p>
+    <div class="row gap">
+      <label class="field grow"><span>Duração do ciclo (dias)</span><input type="number" inputmode="numeric" min="18" max="50" value="${state.cycle.cycleLength}" data-change="cycSet" data-k="cycleLength"></label>
+      <label class="field grow"><span>Duração da menstruação</span><input type="number" inputmode="numeric" min="1" max="10" value="${state.cycle.periodLength}" data-change="cycSet" data-k="periodLength"></label>
+    </div>`)}
+  <p class="small muted center disclaimer">As previsões são estimativas baseadas nos seus registros e não servem como método contraceptivo.</p>`;
+}
 
-  <section class="card" id="cyc-cal">
-    ${edit ? '<p class="edit-hint">✏️ Toque nos dias em que você menstruou para marcar ou desmarcar.</p>' : ''}
-    ${monthCal(ui.cycMonth, edit, sum)}
-    <div class="legend cyc-legend"><span><i class="lg lg-period"></i>Menstruação</span><span><i class="lg lg-predicted"></i>Prevista</span>
-      <span><i class="lg lg-fertile"></i>Fértil</span><span><i class="lg lg-ovulation"></i>Ovulação</span><span><i class="lg lg-sex"></i>Relação</span></div>
-  </section>
-
-  <section class="card">
-    <div class="card-head"><h2>${sel === today ? 'Como você está hoje?' : `Registro de ${fmtShort(sel)}`}</h2>
-      ${selInfo.phase ? `<span class="cpill cp-${PHASES[selInfo.phase].color} sm">${PHASES[selInfo.phase].label}</span>` : ''}</div>
-    <label class="toggle-line"><input type="checkbox" data-change="cycDayPeriod" data-d="${sel}" ${state.cycle.periodDays[sel] ? 'checked' : ''}>
-      <span>🩸 Menstruei neste dia</span></label>
+/* ---------- registro do dia (abre ao tocar no calendário) ---------- */
+function dayBody() {
+  const d = ui.cycDay, sum = cycleSummary(dateKey()), info = dayInfo(d, sum.st, sum.pred);
+  const log = { flow: '', symptoms: [], moods: [], notes: '', ...state.cycle.logs[d] }, on = !!state.cycle.periodDays[d], ph = PHASES[info.phase];
+  if (d > dateKey()) return `${ph ? `<p><span class="cpill cp-${ph.color} sm">${ph.icon} ${ph.label}</span></p>` : ''}<p class="muted">Esse dia ainda não chegou. Dá para registrar quando ele vier.</p>`;
+  return `${ph ? `<p class="cyc-ph"><span class="cpill cp-${ph.color} sm">${ph.icon} ${ph.label}</span>${info.cycleDay ? ` <small>dia ${info.cycleDay} do ciclo</small>` : ''}</p>` : ''}
+    <div class="field"><span>Menstruação</span><div class="chips"><button class="chip ${on ? 'on' : ''}" data-act="cycPeriod" aria-pressed="${on}">🩸 Menstruei neste dia</button>
+      ${on ? '' : '<button class="chip" data-act="cycBegan">Começou neste dia</button>'}</div></div>
     <div class="field mt"><span>Fluxo</span>${chips(Object.values(FLOWS), FLOWS[log.flow] || '', 'cycFlow', false)}</div>
     <div class="field mt"><span>Relação sexual</span>${chips(Object.values(SEX), SEX[log.sex] || '', 'cycSex', false)}</div>
     <div class="field mt"><span>Sintomas</span>${chips(SYMPTOMS, log.symptoms, 'cycSym')}</div>
     <div class="field mt"><span>Humor</span>${chips(MOODS, log.moods, 'cycMood')}</div>
-    <label class="field mt"><span>Anotações</span><textarea rows="2" data-change="cycNotes" data-d="${sel}" placeholder="Como está se sentindo?">${esc(log.notes)}</textarea></label>
-  </section>
-
-  ${history ? `<section class="card"><h2>Histórico de ciclos</h2><ul class="cyc-hist">${history}</ul></section>` : ''}
-
-  <section class="card"><h2>Ajustes</h2>
-    <p class="small muted">Usados enquanto o app ainda não tem histórico suficiente. Depois de 2 ciclos, ele calcula a média sozinho.</p>
-    <div class="row gap">
-      <label class="field grow"><span>Duração do ciclo (dias)</span><input type="number" inputmode="numeric" min="18" max="50" value="${state.cycle.cycleLength}" data-change="cycSet" data-k="cycleLength"></label>
-      <label class="field grow"><span>Duração da menstruação</span><input type="number" inputmode="numeric" min="1" max="10" value="${state.cycle.periodLength}" data-change="cycSet" data-k="periodLength"></label>
-    </div>
-  </section>
-  <p class="small muted center disclaimer">As previsões são estimativas baseadas nos seus registros e não servem como método contraceptivo.</p>`;
+    <label class="field mt"><span>Anotações</span><textarea rows="2" data-change="cycNotes" data-d="${d}" placeholder="O que quiser lembrar deste dia">${esc(log.notes)}</textarea></label>
+    <button class="btn primary block mt" data-act="closeSheet">Pronto</button>`;
 }
+/** redesenha a tela atrás e a folha, sem fechar */
+function refresh() { rerender(); const box = document.getElementById('cyc-day'); if (box) { box.innerHTML = dayBody(); iconize(box); } }
 
 A.cycStart = (el) => {
   const k = el.dataset.d;
@@ -151,7 +154,9 @@ A.cycStart = (el) => {
 A.cycEnd = () => { markPeriodEnd(dateKey()); toast('Fim da menstruação registrado'); rerender(); };
 A.cycEdit = () => { ui.cycEdit = !ui.cycEdit; rerender(); if (ui.cycEdit) document.getElementById('cyc-cal')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 A.cycToggleDay = (el) => { togglePeriodDay(el.dataset.d); rerender(); };
-A.cycPickDay = (el) => { ui.cycDay = el.dataset.d; rerender(); };
+A.cycPickDay = (el) => { ui.cycDay = el.dataset.d; rerender(); sheet(ui.cycDay === dateKey() ? 'Hoje' : fmtLong(ui.cycDay), `<div id="cyc-day">${dayBody()}</div>`); };
+A.cycPeriod = () => { togglePeriodDay(ui.cycDay); refresh(); };
+A.cycBegan = () => { markPeriodStart(ui.cycDay); toast('Menstruação registrada 🩸 previsões atualizadas'); refresh(); };
 A.cycMonth = (el) => {
   const [y, m] = ui.cycMonth.split('-').map(Number);
   const d = new Date(y, m - 1 + Number(el.dataset.n), 1);
@@ -162,19 +167,18 @@ A.cycFlow = (el) => {
   const key = Object.keys(FLOWS).find((k) => FLOWS[k] === el.dataset.v);
   l.flow = l.flow === key ? '' : key;
   if (l.flow && !state.cycle.periodDays[ui.cycDay]) state.cycle.periodDays[ui.cycDay] = true;
-  save(); rerender();
+  save(); refresh();
 };
 A.cycSex = (el) => {
   const l = cycleLog(ui.cycDay);
   const key = Object.keys(SEX).find((k) => SEX[k] === el.dataset.v);
   l.sex = l.sex === key ? '' : key;
-  save(); rerender();
+  save(); refresh();
 };
 const toggleIn = (arr, v) => { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); };
-A.cycSym = (el) => { toggleIn(cycleLog(ui.cycDay).symptoms, el.dataset.v); save(); rerender(); };
-A.cycMood = (el) => { toggleIn(cycleLog(ui.cycDay).moods, el.dataset.v); save(); rerender(); };
+A.cycSym = (el) => { toggleIn(cycleLog(ui.cycDay).symptoms, el.dataset.v); save(); refresh(); };
+A.cycMood = (el) => { toggleIn(cycleLog(ui.cycDay).moods, el.dataset.v); save(); refresh(); };
 C.cycNotes = (el) => { cycleLog(el.dataset.d).notes = el.value; save(); };
-C.cycDayPeriod = (el) => { togglePeriodDay(el.dataset.d); rerender(); };
 C.cycSet = (el) => {
   const v = Number(el.value); const k = el.dataset.k;
   const [min, max] = k === 'cycleLength' ? [18, 50] : [1, 10];

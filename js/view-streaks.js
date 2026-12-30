@@ -2,7 +2,7 @@
 // Só contam os dias em que o hábito está programado; dia sem hábito ou dia de pausa não quebra a sequência.
 import { state, save, version } from './store.js';
 import { esc, dateKey, addDays, weekStart, fmtShort, MONTHS } from './utils.js';
-import { A, C, rerender, toast, confirmSheet } from './ui.js';
+import { A, C, sheet, rerender, toast, confirmSheet } from './ui.js';
 import { tasksFor, isDone, waterTotal, medTasks } from './logic.js';
 import { sinceDate } from './view-report.js';
 
@@ -97,7 +97,10 @@ export function streakBadge(id) {
 /* ---------- pausas ---------- */
 const monthOf = (d) => d.slice(0, 7);
 const pausesIn = (m) => Object.keys(S().pauses).filter((d) => monthOf(d) === m);
+/** antes o motivo era uma palavra da lista; agora é o texto que ela escrever (os antigos continuam valendo) */
 const PAUSE_REASONS = { doente: 'Doente', viagem: 'Viagem', descanso: 'Descanso', outro: 'Outro' };
+
+const reasonOf = (d) => { const r = S().pauses[d]; return PAUSE_REASONS[r] || (typeof r === 'string' ? r : ''); };
 
 /* ---------- bloco dentro do Relatório ---------- */
 export function streaksCard() {
@@ -105,27 +108,22 @@ export function streaksCard() {
   const list = visibleHabits().map((h) => ({ h, ...streakOf(h) }));
   const live = list.filter((x) => x.cur > 0).sort((a, b) => b.cur - a.cur);
   const risk = live.filter((x) => x.today === 'falta');
-  const m = monthOf(today); const used = pausesIn(m); const yest = addDays(today, -1);
-  const canPause = st.on && used.length < st.perMonth;
+  const m = monthOf(today); const used = pausesIn(m);
+  const shown = Object.keys(st.pauses).filter((d) => d >= addDays(today, -45)).sort().reverse();
   return `<section class="card streak-card" id="sequencias">
     <div class="card-head"><h2>🔥 Sequências agora</h2><small>${live.length ? `${live.length} em andamento` : ''}</small></div>
     ${!st.on ? '<p class="small muted">Desligadas. Ligue nas opções abaixo.</p>'
       : live.length ? `<div class="streak-chips">${live.map((x) => `<span class="streak-chip ${x.today === 'feito' ? 'lit' : ''}" title="recorde ${x.best}"><span class="t-icon bg-soft-${x.h.color || 'rose'}">${x.h.icon || '✅'}</span>${esc(x.h.title)} <b>${x.cur}</b></span>`).join('')}</div>
         ${risk.length ? `<p class="small mt"><b>Falta hoje para manter:</b> ${risk.map((x) => esc(x.h.title)).join(', ')}</p>` : '<p class="small muted mt">Tudo em dia hoje ✓</p>'}`
       : '<p class="small muted">Nenhuma sequência ainda. Cada hábito feito no dia em que está programado soma 1; dia sem o hábito ou de pausa não quebra.</p>'}
-    <div class="streak-pause mt">
-      <div class="grow"><b>Dias de pausa</b><small>${used.length} de ${st.perMonth} usados em ${MONTHS[Number(m.slice(5)) - 1]} · doente ou viagem não zera a sequência</small></div>
-    </div>
-    ${canPause ? `<div class="row gap wrap mt">
-      <select class="mini-select" id="pause-reason">${Object.entries(PAUSE_REASONS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
-      ${!st.pauses[today] ? `<button class="btn small" data-act="streakPause" data-d="${today}">Pausar hoje</button>` : ''}
-      ${!st.pauses[yest] && monthOf(yest) === m ? `<button class="btn small ghost" data-act="streakPause" data-d="${yest}">Pausar ontem</button>` : ''}</div>` : ''}
-    ${used.length ? `<ul class="mini-list mt">${used.sort().reverse().map((d) => `<li><div class="grow"><b>${fmtShort(d)}</b><small>${PAUSE_REASONS[st.pauses[d]] || ''}</small></div>
+    <button class="streak-pause mt" data-act="streakPause"><span class="t-icon bg-soft-sky">⏸</span>
+      <span class="grow"><b>Dias de pausa</b><small>${used.length} de ${st.perMonth} usados em ${MONTHS[Number(m.slice(5)) - 1]} · toque para registrar e dizer o motivo</small></span><span class="t-go">›</span></button>
+    ${shown.length ? `<ul class="mini-list mt pause-list">${shown.map((d) => `<li><div class="grow" data-act="streakPause" data-d="${d}"><b>${fmtShort(d)}</b><small>${esc(reasonOf(d)) || 'sem motivo'}</small></div>
       <button class="icon-btn sm" data-act="streakUnpause" data-d="${d}" aria-label="Tirar pausa">✕</button></li>`).join('')}</ul>` : ''}
     <details class="mt"><summary><b>Opções</b></summary>
       <label class="toggle-row"><span><b>Contar sequências</b></span><input type="checkbox" class="switch" data-change="streakSet" data-k="on" ${st.on ? 'checked' : ''}></label>
       <label class="toggle-row"><span><b>Mostrar 🔥 na rotina do dia</b></span><input type="checkbox" class="switch" data-change="streakSet" data-k="inList" ${st.inList ? 'checked' : ''}></label>
-      <label class="toggle-row"><span><b>Pausas por mês</b></span><select class="mini-select" data-change="streakSet" data-k="perMonth">${[0, 1, 2, 3, 4].map((n) => `<option value="${n}" ${n === st.perMonth ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="toggle-row"><span><b>Pausas por mês</b></span><select class="mini-select" data-change="streakSet" data-k="perMonth">${[0, 1, 2, 3, 4, 5, 7, 10, 15, 31].map((n) => `<option value="${n}" ${n === st.perMonth ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <p class="small muted mt">Hábitos que contam:</p>
       ${habits().map((h) => `<label class="toggle-row"><span><b>${h.icon || ''} ${esc(h.title)}</b></span><input type="checkbox" class="switch" data-change="streakHabit" data-id="${h.id}" ${st.hidden.includes(h.id) ? '' : 'checked'}></label>`).join('')}
     </details>
@@ -139,10 +137,23 @@ export function streakLine(id) {
 }
 
 A.streakPause = (el) => {
-  const st = S(); const d = el.dataset.d;
-  if (pausesIn(monthOf(d)).length >= st.perMonth) { toast('Você já usou as pausas deste mês'); return; }
-  st.pauses[d] = document.getElementById('pause-reason')?.value || 'outro';
-  save(); toast(`${fmtShort(d)} marcado como pausa — suas sequências estão protegidas`); rerender();
+  const st = S(), old = el.dataset.d || '';
+  sheet(old ? `Pausa de ${fmtShort(old)}` : 'Registrar pausa', `<form class="form">
+    <label class="field"><span>Por que está em pausa?</span><textarea name="r" rows="3" placeholder="Ex.: gripe, viagem para a praia, semana de prova…">${esc(old ? reasonOf(old) : '')}</textarea></label>
+    <div class="chips quick-chips">${['Doente', 'Viagem', 'Descanso'].map((r) => `<button type="button" class="chip" data-r="${r}">${r}</button>`).join('')}</div>
+    <label class="field"><span>Dia</span><input type="date" name="d" required value="${old || dateKey()}"></label>
+    <small class="muted">No dia de pausa as tarefas não feitas não zeram as suas sequências.</small>
+    <button class="btn primary block">Registrar</button></form>`, {
+    onMount: (r) => r.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => { r.querySelector('[name=r]').value = b.dataset.r; })),
+    onSubmit: (fd) => {
+      const d = fd.get('d') || dateKey(), why = String(fd.get('r')).trim();
+      if (!why) { toast('Escreva o motivo da pausa'); return false; }
+      if (d !== old && st.pauses[d]) { toast(`${fmtShort(d)} já está em pausa`); return false; }
+      if (d !== old && pausesIn(monthOf(d)).filter((x) => x !== old).length >= st.perMonth) { toast(`Você já usou as ${st.perMonth} pausas desse mês. Dá para aumentar em Opções`); return false; }
+      if (old) delete st.pauses[old];
+      st.pauses[d] = why; save(); toast(`Pausa de ${fmtShort(d)} registrada 💜`);
+    },
+  });
 };
 A.streakUnpause = (el) => confirmSheet('Tirar pausa?', `O dia ${fmtShort(el.dataset.d)} volta a contar normalmente.`, 'Tirar pausa', () => { delete S().pauses[el.dataset.d]; save(); rerender(); }, false);
 C.streakSet = (el) => { const k = el.dataset.k; S()[k] = k === 'perMonth' ? Number(el.value) : el.checked; save(); rerender(); };
