@@ -1,12 +1,10 @@
 // Aparência: três cores escolhidas, tema, tipo de letra e tamanho do texto.
 import { state } from './store.js';
 
-/** cores prontas: [principal, destaque, fundo]; as quatro primeiras são os visuais originais do app */
-export const PALETTES = {
+/** cores originais de cada visual do app: [nome, principal, destaque, fundo] */
+const PALETTES = {
   rosa: ['Rosa', '#8B5CF6', '#EC4899', '#FFF7F8'], lavanda: ['Lavanda', '#8B5CF6', '#38BDF8', '#F7F5FF'], ceu: ['Céu', '#0EA5E9', '#A78BFA', '#F2F9FF'], minimal: ['Minimalista', '#EC4899', '#8B5CF6', '#FBFAFC'],
-  marinho: ['Azul-marinho e rosa', '#04316A', '#D33B76', '#FBF6F8'], verde: ['Verde e pêssego', '#2F6B57', '#D9734E', '#F8FAF6'], vinho: ['Vinho e areia', '#7A2340', '#B7791F', '#FBF7F2'], grafite: ['Grafite e lilás', '#3B3F58', '#8B6BD9', '#F7F7FA'],
 };
-export const ORIGINAL = ['rosa', 'lavanda', 'ceu', 'minimal'];
 const SYS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
 export const FONTS = { padrao: 'Padrão do aparelho', montserrat: 'Montserrat', poppins: 'Poppins', inter: 'Inter', nunito: 'Nunito', quicksand: 'Quicksand', raleway: 'Raleway', lora: 'Lora' };
 export const fontFamily = (k) => (FONTS[k] && k !== 'padrao' ? `"MR ${FONTS[k]}", ${k === 'lora' ? 'Georgia, serif' : SYS}` : SYS);

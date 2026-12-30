@@ -10,7 +10,7 @@ import { APP_VERSION } from './config.js';
 import { syncInfo, syncNow } from './sync.js';
 import { toMin } from './utils.js';
 import { trainDays, workoutFor } from './logic.js';
-import { applyLook, colorsNow, PALETTES, ORIGINAL, FONTS, SIZES, isHex, lightBg } from './look.js';
+import { applyLook, colorsNow, FONTS, SIZES, isHex, lightBg } from './look.js';
 import { S, dragHandle, trashBtn, swipeActs, closeSwipe } from './drag.js';
 
 const item = (href, icon, title, sub, color = 'rose') => `<a class="menu-item" href="${href}"><span class="t-icon bg-soft-${color}">${icon}</span>
@@ -84,10 +84,8 @@ A.syncNow = async () => { toast('Sincronizando…'); await syncNow(); rerender()
 
 /* ---------- Aparência ---------- */
 const LOOK = [['main', 'Cor principal'], ['accent', 'Cor de destaque'], ['bg', 'Cor de fundo']];
-/** nome da combinação pronta que está em uso ('' = cores próprias) */
-const paletteNow = () => { const c = colorsNow().join().toUpperCase(); return (!state.settings.look && state.settings.layout) || Object.keys(PALETTES).find((k) => PALETTES[k].slice(1).join() === c) || ''; };
 function renderLook() {
-  const st = state.settings, now = colorsNow(), pal = paletteNow();
+  const st = state.settings, now = colorsNow();
   return `${pageHead('Aparência', '#/mais')}
   <section class="card look">
     <div class="look-grid">${LOOK.map(([k, l], i) => `<div class="field"><span>${l}</span><div class="color-box"><label class="cb-dot" style="background:${now[i]}"><input type="color" value="${now[i].toLowerCase()}" data-change="lookColor" data-k="${k}" aria-label="${l}"></label>
@@ -95,10 +93,8 @@ function renderLook() {
     <div class="field mt"><span>Tema</span><div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${st.theme === k ? 'on' : ''}" data-act="setTheme" data-t="${k}">${l}</button>`).join('')}</div></div>
     <div class="look-two"><label class="field"><span>Tipo de letra</span><select data-change="lookSet" data-k="font">${Object.entries(FONTS).map(([k, l]) => opt(k, l, st.font)).join('')}</select></label>
       <label class="field"><span>Tamanho do texto</span><select data-change="lookSet" data-k="size">${SIZES.map((n) => opt(n, n, st.size)).join('')}</select></label></div>
-    <label class="field mt"><span>Cores prontas</span><select data-change="lookPalette">${pal ? '' : opt('', 'Minhas cores', '')}${Object.entries(PALETTES).map(([k, [n]]) => opt(k, n, pal)).join('')}</select></label>
-    <div class="look-try"><b>Como fica</b><p class="muted">Texto de exemplo com a letra escolhida.</p><div class="row gap wrap"><button class="btn small primary" type="button">Botão</button><button class="chip on" type="button">Marcado</button><span class="link">Destaque</span></div></div>
   </section>
-  <p class="small muted">Automático segue o claro ou escuro do aparelho. No tema escuro o fundo fica escuro, com um toque da sua cor principal.</p>`;
+  <p class="small muted">Automático segue o claro ou escuro do aparelho. No tema escuro o fundo fica escuro, com um toque da sua cor principal.</p>${st.look ? '<button class="home-edit" data-act="lookReset">Voltar às cores originais</button>' : ''}`;
 }
 const lookObj = () => { const [main, accent, bg] = colorsNow(); return { main, accent, bg }; };
 C.lookColor = (el) => {
@@ -111,11 +107,7 @@ C.lookColor = (el) => {
 document.addEventListener('input', (e) => { if (e.target.type !== 'color' || e.target.dataset.change !== 'lookColor') return;
   const v = e.target.value.toUpperCase(); e.target.parentNode.style.background = v; applyLook({ ...lookObj(), [e.target.dataset.k]: e.target.dataset.k === 'bg' ? lightBg(v) : v }); });
 C.lookSet = (el) => { state.settings[el.dataset.k] = el.dataset.k === 'size' ? Number(el.value) : el.value; save(); rerender(); };
-C.lookPalette = (el) => {
-  const k = el.value; if (!PALETTES[k]) return;
-  if (ORIGINAL.includes(k)) { state.settings.layout = k; state.settings.look = null; } else { const [, main, accent, bg] = PALETTES[k]; state.settings.look = { main, accent, bg }; }
-  save(); rerender();
-};
+A.lookReset = () => { state.settings.look = null; save(); toast('Cores originais'); rerender(); };
 A.setTheme = (el) => { state.settings.theme = el.dataset.t; save(); rerender(); };
 
 /* ---------- Abas ---------- */

@@ -8,7 +8,7 @@ Roda como **plugin do WordPress** (endereço `seusite/minha-rotina/`), que tamb�
 Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 
 - Repositório: `rebecaabreucrr-collab/apphabits`, ramo de trabalho **`claude/serene-bardeen-0zh7iw`**.
-- Versão atual: app `APP_VERSION = 74` (`js/config.js`), cache do service worker `minharotina-v74` (`sw.js`), plugin **1.24.0** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
+- Versão atual: app `APP_VERSION = 75` (`js/config.js`), cache do service worker `minharotina-v75` (`sw.js`), plugin **1.24.1** (`wordpress/minha-rotina/minha-rotina.php`, em `Version:` e `MR_VERSION`).
 
 ## Como entregar uma mudança (sempre igual)
 1. Fazer a mudança e testar (veja "Testes").
@@ -37,7 +37,7 @@ Nunca fazer commit de backup com dados pessoais (`*.json` de backup, `includes/b
 - Aparência: `js/look.js` (`settings.look = {main, accent, bg}` ou `null` = visual original de `settings.layout`; `font`, `size`). As cores viram variáveis CSS com contraste calculado. Letras em `fonts/` (licença OFL). Tamanho: no CSS sempre `calc(Npx * var(--fs, 1))`.
 - "Cuidados" não existe mais: são as telas/abas `skincare` e `cabelo` (`#/cuidados` abre Skincare). `#/produtos?c=skincare|cabelo`.
 - Tela Hoje: blocos em `DASH` (`defaults.js`), desenhados em `blocks` (`view-today.js`). Bloco novo entra desligado pela `migrate()`.
-- Finanças: Ano/Período (`periodMonths`), extrato só em Movimentações, sem metas. `finance-export.js` (planilha ida e volta) e `pdf.js` (PDF feito à mão). Poupança: um botão "+ Lançar" com Lançar | Só adicionar.
+- Finanças: Ano/Período (`periodMonths`), extrato só em Movimentações, sem metas. `finance-export.js` (planilha ida e volta) e `pdf.js` (PDF feito à mão). Poupança: um botão "+ Lançar" e um formulário só (ela não quis abas dentro); resgatar fica dentro do investimento.
 - Pausas: `streaks.pauses[dia]` = motivo escrito por ela.
 - `js/icons.js`: **todo emoji vira ícone de contorno** (mapa `EMOJI` → desenho em `P`). Emoji novo precisa entrar no mapa, senão aparece colorido (a usuária não quer emoji colorido).
 - `js/sync.js`: sincroniza celular e PC pelo WordPress (REST `/minha-rotina/v1/dados`, vence a mudança mais recente; recarrega a página se a chave de segurança do WP vencer).
