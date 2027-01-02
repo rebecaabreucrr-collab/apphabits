@@ -16,7 +16,8 @@ Sem framework e sem etapa de build: HTML + CSS + JavaScript (módulos ES) puros.
 2. **Subir as três versões juntas**: `APP_VERSION` +1, `CACHE` do `sw.js` +1, plugin (as duas linhas do PHP). Se arquivo JS novo, incluir na lista `ASSETS` do `sw.js`.
 3. Commit em português e push no ramo `claude/serene-bardeen-0zh7iw`.
 4. Gerar o zip do plugin: `bash wordpress/build.sh <pasta-de-saída>` → `minha-rotina.zip`. Enviar o zip para a usuária.
-5. Explicar em português simples o que mudou e como atualizar: WordPress → Plugins → Adicionar novo → Enviar plugin → **Substituir o atual**; no celular, Mais → Atualizar o app.
+5. **Subir direto na Hostinger** (pedido dela em 02/01/2027: toda mudança pronta e testada já vai para o site; só este plugin, nada mais no site). Pelo conector da Hostinger: `hosting_websites_list` dá o domínio; conferir a versão atual com `wordpress_plugins_list-installed`; pedir `hosting_files_generate-upload-url` e passar url, auth_key e rest_auth_key (uma por linha, na entrada padrão) para `wordpress/enviar.sh <zip> https://<domínio>`, que envia só o que mudou, com o PHP por último. Depois conferir a versão instalada e se o site abre. Os ícones sempre parecem diferentes porque a CDN comprime imagens. **Nunca excluir nem desinstalar o plugin: o `uninstall.php` apaga os dados dela.** Antes de subir, guardar o zip da versão que está no ar (dá para gerar pelo commit anterior) para poder voltar.
+6. Explicar em português simples o que mudou; no celular: Mais → Atualizar o app agora. Se a Hostinger não estiver ligada na conversa: WordPress → Plugins → Adicionar novo → Enviar plugin → **Substituir o atual**.
 
 Nunca fazer commit de backup com dados pessoais (`*.json` de backup, `includes/backup-inicial.php`, zips) — o `.gitignore` já cobre.
 
