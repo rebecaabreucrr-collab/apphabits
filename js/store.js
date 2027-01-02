@@ -100,16 +100,10 @@ function migrate(s) {
     const tabs = s.settings.tabs || [];
     if (!tabs.some((t) => t.id === 'agenda') && tabs.length < 5) tabs.splice(0, 0, { id: 'agenda', label: 'Agenda' });
   }
-  // Dieta: entra como aba se houver espaço (uma vez)
-  if (!s.profile.dietaTab) {
-    s.profile.dietaTab = true;
-    const tabs = s.settings.tabs || [];
-    if (!tabs.some((t) => t.id === 'dieta') && tabs.length < 6) tabs.push({ id: 'dieta', label: 'Dieta' });
-  }
-  // Looks e a calculadora de pontos saíram do app: tira as abas e o card
-  s.settings.tabs = (s.settings.tabs || []).filter((t) => !['looks', 'pontos'].includes(t.id));
+  // Dieta, Looks e a calculadora de pontos saíram do app: tira as abas e os cards (os registros da Dieta, s.diet, ficam guardados)
+  s.settings.tabs = (s.settings.tabs || []).filter((t) => !['looks', 'pontos', 'dieta'].includes(t.id));
   delete s.points;
-  if (s.settings.home?.cards) s.settings.home.cards = s.settings.home.cards.filter((c) => c.id !== 'looks');
+  if (s.settings.home?.cards) s.settings.home.cards = s.settings.home.cards.filter((c) => !['looks', 'dieta'].includes(c.id));
   // Cuidados virou duas telas: Skincare e Cabelo (se a barra estiver cheia, Cabelo fica em Mais)
   { const tabs = s.settings.tabs, i = tabs.findIndex((t) => t.id === 'cuidados');
     if (i >= 0) {
